@@ -1235,11 +1235,6 @@ body {
     color: var(--title-color);
 }
 
-.run-pane.error {
-    background: #7c2d12;
-    color: #ffffff;
-}
-
 .run-pane-head {
     display: flex;
     align-items: center;
@@ -1282,8 +1277,8 @@ body {
     margin-top: 12px;
     padding: 10px 12px;
     border-radius: 6px;
-    background: #7f1d1d;
-    color: #ffffff;
+    background: var(--bg-secondary);
+    color: var(--title-color);
     font-size: 13px;
 }
 

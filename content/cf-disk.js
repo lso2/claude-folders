@@ -1,13 +1,12 @@
 // content/cf-disk.js
-// Sends export files to the background writer. Without folder access, a save stops with a notice and a button for the
-// settings page's Data folder section.
-// Globals: CF_FOLDER_REFUSALS, cfIsFolderRefusal, cfWriteExport, cfSaveExport, cfCheckWriteAccess, cfFolderAccessAction,
+// Sends export files to the background writer. Without folder access, a save stops with a notice of the folder's state.
+// Globals: CF_FOLDER_REFUSALS, cfIsFolderRefusal, cfWriteExport, cfSaveExport, cfCheckWriteAccess, cfFolderAccessMessage,
 //          cfPromptFolderAccess, cfReportSave
 // Depends on: content/cf-notify.js, content/cf-export-records.js (markChatAsExported), content/cf-reveal.js (cfNotifySaved),
-//             background.js (saveExport, checkWriteAccess, openFolderAccess)
+//             background.js (saveExport, checkWriteAccess)
 // Notes: docs/notes/content/cf-disk.js.md
 
-// The refusal codes of a folder check (lib/handle-storage.js cfAccessRefusal). Each is answered on the settings page.
+// The refusal codes of a folder check (lib/handle-storage.js cfAccessRefusal)
 const CF_FOLDER_REFUSALS = ['no-folder', 'permission', 'unreadable'];
 
 function cfIsFolderRefusal(result) {
@@ -24,8 +23,8 @@ async function cfWriteExport(filename, content) {
   }
 }
 
-// A missing folder or access is reported with the button that opens the settings page. The mark is the
-// conversation's state at export (lib/export-state.js).
+// A missing folder or access is reported in a notice. The mark is the conversation's state at export
+// (lib/export-state.js).
 async function cfSaveExport(filename, content, chatId, mark) {
   const res = await cfWriteExport(filename, content);
   if (res.success) {
@@ -62,29 +61,15 @@ async function cfCheckWriteAccess() {
   return { ok: true, folderName: res.folderName };
 }
 
-// The message and button for a folder refusal, shared by the notice, the sync bar and the sync result.
-// The button opens the settings page's Data folder section, where Chrome shows its folder prompt.
-function cfFolderAccessAction(refusal) {
-  let message = `Data folder: ${refusal.folderName || '(no name)'}. Access: not allowed.`;
-  let label = 'Allow folder access';
-  if (refusal.code === 'no-folder') {
-    message = 'No data folder.';
-    label = 'Choose data folder';
-  } else if (refusal.code === 'unreadable') {
-    message = `Data folder not read: ${String(refusal.error || '').replace(/\.$/, '')}.`;
-    label = 'Choose data folder';
-  }
-  return {
-    message,
-    label,
-    run: () => chrome.runtime.sendMessage({ action: 'openFolderAccess' })
-      .catch(e => showNotification('The settings page did not open: ' + e.message, true))
-  };
+// The message for a folder refusal, shared by the notice, the sync bar and the sync result
+function cfFolderAccessMessage(refusal) {
+  if (refusal.code === 'no-folder') return 'No data folder.';
+  if (refusal.code === 'unreadable') return `Data folder not read: ${String(refusal.error || '').replace(/\.$/, '')}.`;
+  return `Data folder: ${refusal.folderName || '(no name)'}. Access: not allowed. Allow on every visit is in the Data folder section of the settings page.`;
 }
 
 function cfPromptFolderAccess(refusal) {
-  const action = cfFolderAccessAction(refusal);
-  cfNotifyAction('access', action.message, [{ label: action.label, primary: true, onClick: action.run }]);
+  cfNotifyAction('access', cfFolderAccessMessage(refusal), []);
 }
 
 // A saved file gets a notice that stays until closed, with the file name opening its folder

@@ -88,18 +88,40 @@ body {
   font-size: 14px;
 }
 
-.help-text {
-  font-size: 12px;
-  color: var(--text-secondary);
-  margin-top: 8px;
+/* The step line above the setup text, and the line under the button naming step 2 */
+.setup-content .setup-step-label {
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
 }
 
-.help-text code {
+.setup-content .setup-next {
+  font-size: 13px;
+}
+
+.btn-primary:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* The main screen's notice while Chrome's access to the data folder has ended (popup/popup-setup.js) */
+.popup-access-notice {
+  margin: 0 16px 12px;
+  padding: 12px 14px;
+  border-radius: 8px;
   background: var(--bg-secondary);
-  padding: 2px 6px;
-  border-radius: 4px;
-  font-family: 'Courier New', monospace;
-  font-size: 11px;
+  color: var(--text-primary);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.popup-access-notice[hidden] {
+  display: none;
+}
+
+.popup-access-notice .btn-primary {
+  margin-top: 10px;
+  padding: 8px 16px;
 }
 
 .btn-primary {
@@ -116,12 +138,6 @@ body {
 
 .btn-primary:hover {
   background: var(--button-hover);
-}
-
-.setup-picker-note {
-  max-width: 300px;
-  margin: 8px 0 12px;
-  line-height: 1.5;
 }
 
 .btn-orange {
@@ -750,11 +766,6 @@ body {
   color: #e8e6e3;
 }
 
-.run-pane.error {
-  background: #7c2d12;
-  color: #ffffff;
-}
-
 .run-pane-head {
   display: flex;
   align-items: center;
@@ -1154,45 +1165,6 @@ body {
 
 .btn-organizer-orange svg {
   fill: white !important;
-}
-
-/* Folder access banner, shown when the data folder needs permission again */
-.access-banner {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 0 12px 10px;
-  padding: 10px 12px;
-  border-radius: 8px;
-  background: #7c2d12;
-  color: #ffffff;
-  font-size: 12px;
-  line-height: 1.4;
-}
-
-.access-banner.hidden {
-  display: none;
-}
-
-.access-banner-text {
-  flex: 1;
-}
-
-.access-banner-btn {
-  flex: 0 0 auto;
-  padding: 6px 12px;
-  border: none;
-  border-radius: 6px;
-  /* A lighter red than the banner */
-  background: #d9534f;
-  color: #ffffff;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.access-banner-btn:hover {
-  background: #e06b67;
 }
 
 /* Folder counts on the category pills. A category with no folders gets no pill (popup/popup-folders.js) */

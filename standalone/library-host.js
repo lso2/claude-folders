@@ -1,11 +1,11 @@
 // standalone/library-host.js
-// Connects the organizer modules the offline library shares to the library's chats folder, read from disk.
-// organizer/organizer-host.js has the same names for the organizer.
+// Connects the shared organizer modules to the library's chats folder, read from disk. organizer/organizer-host.js has the same names.
 // Globals: CF_HOST_MISSING_EXPORT, cfHostChatMenu, cfHostExportFolder, cfHostImportAccount, cfHostListAccounts,
-//          cfHostReadAccountView, cfHostStoreAccountView, cfHostExportedChats, cfHostOpenChat,
-//          cfHostMissingExport, cfHostIndexStep, cfHostReadExport, cfHostOpenExport, cfHostOpenFolderAccess
+//          cfHostReadAccountView, cfHostStoreAccountView, cfHostExportedChats, cfHostOpenChat, cfHostMissingExport,
+//          libraryReadRefusal, cfHostIndexStep, cfHostCheckExports, cfHostReadExport, cfHostExportFileUrl, cfHostExportChat,
+//          cfHostHelperReady, cfHostRevealExport, cfHostOpenFolderAccess
 // Depends on: library-files.js (libraryAccessState, libraryListExports, libraryExports, libraryChatsFolder, libraryOpenFolder),
-//             search-index.js (cfIndexChatsStep), chat-markdown.js (exportIdPrefix, exportPrefixOfFilename),
+//             search-index.js (cfIndexChatsStep), search-check.js (cfCheckChatsStep), chat-markdown.js (exportIdPrefix),
 //             page-dialog.js (cfPageAlert), app.js (renderLibraryAccess), data.js (claudeFoldersData), account-file-list.js
 //             (cfListAccountFiles), account-entries.js, account-view.js (cfParseAccountView), library-store.js, storage-keys.js
 // Notes: docs/notes/standalone/library-host.js.md
@@ -98,16 +98,32 @@ async function cfHostMissingExport() {
   return false;
 }
 
+// The failure of a read of the chats folder on a visit that may not read it, or null on a visit that may
+async function libraryReadRefusal() {
+  const state = await libraryAccessState();
+  if (state === 'granted') return null;
+  return { success: false, code: state === 'unsupported' ? 'unsupported' : 'permission', error: state === 'unsupported'
+    ? 'This browser cannot read the chats folder from a page opened from disk'
+    : 'Reading the library folder is not allowed on this visit' };
+}
+
 // One time slice of the content search index, read from the chats folder this visit may read
 async function cfHostIndexStep(after) {
-  const state = await libraryAccessState();
-  if (state !== 'granted') {
-    return { success: false, code: state === 'unsupported' ? 'unsupported' : 'permission', error: state === 'unsupported'
-      ? 'This browser cannot read the chats folder from a page opened from disk'
-      : 'Reading the library folder is not allowed on this visit' };
-  }
+  const refusal = await libraryReadRefusal();
+  if (refusal) return refusal;
   try {
     return await cfIndexChatsStep(await libraryChatsFolder(), after);
+  } catch (e) {
+    return { success: false, code: 'read', error: `${e.name}: ${e.message}` };
+  }
+}
+
+// One time slice of a search's check of export files for its parts (search-check.js)
+async function cfHostCheckExports(names, parts) {
+  const refusal = await libraryReadRefusal();
+  if (refusal) return refusal;
+  try {
+    return await cfCheckChatsStep(await libraryChatsFolder(), names, parts);
   } catch (e) {
     return { success: false, code: 'read', error: `${e.name}: ${e.message}` };
   }
@@ -122,10 +138,19 @@ async function cfHostReadExport(filename) {
   }
 }
 
-// view.html finds the export by the chat id prefix of its file name
-function cfHostOpenExport(filename, title) {
-  cfHostOpenChat(exportPrefixOfFilename(filename) || '', title);
+// The library page is in the data folder, and an export is the file chats/<name> beside it
+function cfHostExportFileUrl(filename) {
+  return 'chats/' + encodeURIComponent(filename);
 }
+
+// A page opened from disk cannot export: its search rows have no Download
+const cfHostExportChat = null;
+
+// A page opened from disk cannot reach Claude Folders Helper, and its rows have no Show in folder
+async function cfHostHelperReady() {
+  return false;
+}
+const cfHostRevealExport = null;
 
 // Runs in the click on Choose folder in the search's Chats list
 async function cfHostOpenFolderAccess() {

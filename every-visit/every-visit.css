@@ -1,0 +1,136 @@
+/* every-visit/every-visit.css
+   Styles the Allow on every visit page (every-visit/index.html) in the settings page's colors.
+   Notes: docs/notes/every-visit/every-visit.css.md */
+
+:root {
+  --bg: #f5f4ef;
+  --card: #ffffff;
+  --text: #1f1e1d;
+  --muted: #5e5d59;
+  --line: #e2e0d6;
+  --accent: var(--cf-settings-accent);
+  --accent-hover: var(--cf-settings-accent-hover);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1f1e1d;
+    --card: #262624;
+    --text: #f5f4ef;
+    --muted: #b7b5a9;
+    --line: #3d3d3a;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.ev-page {
+  max-width: 600px;
+  margin: 0 auto;
+  padding: 56px 16px 48px;
+}
+
+.ev-card {
+  margin: 0 0 16px;
+  padding: 28px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+}
+
+.ev-step {
+  margin: 0 0 6px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+}
+
+.ev-title {
+  margin: 0 0 14px;
+  font-family: Georgia, 'Times New Roman', Times, serif;
+  font-size: 32px;
+  font-weight: 400;
+  letter-spacing: -0.5px;
+}
+
+.ev-next-title {
+  margin: 0 0 10px;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.ev-folder {
+  margin: 0 0 12px;
+  font-weight: 600;
+}
+
+.ev-text {
+  margin: 0 0 12px;
+  color: var(--muted);
+}
+
+.ev-ask {
+  margin: 16px 0 0;
+  font-size: 17px;
+}
+
+.ev-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 16px 0 0;
+}
+
+/* A row whose only button is hidden is not displayed */
+.ev-actions:has(> .ev-btn[hidden]:only-child) {
+  display: none;
+}
+
+.ev-btn {
+  padding: 10px 20px;
+  border: none;
+  border-radius: 8px;
+  background: var(--accent);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ev-btn:hover {
+  background: var(--accent-hover);
+}
+
+/* The keyboard focus ring is offset from the button, in the text color */
+.ev-btn:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 3px;
+}
+
+/* Step 2's one action, the size of a main call to action */
+.ev-btn-main {
+  padding: 14px 32px;
+  font-size: 17px;
+}
+
+.ev-btn[hidden] {
+  display: none;
+}
+
+.ev-result {
+  margin: 16px 0 0;
+  font-weight: 600;
+}

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Claude Folders",
-  "version": "1.7.0",
+  "version": "1.7.2",
   "description": "Organize your Claude conversations into folders",
   "permissions": [
     "storage",
@@ -18,6 +18,16 @@
     "service_worker": "background.js"
   },
   "content_scripts": [
+    {
+      "matches": [
+        "https://claude.ai/*"
+      ],
+      "js": [
+        "content/cf-claude-store.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
     {
       "matches": [
         "https://claude.ai/*"
@@ -59,6 +69,7 @@
         "content/cf-panel-host.js",
         "content/cf-panel.js",
         "content/cf-folder-pane.js",
+        "content/cf-group-store.js",
         "content/cf-groups-panel.js",
         "content/cf-group-pane.js",
         "content/cf-group-sync.js",
@@ -75,6 +86,7 @@
         "content/cf-export.js",
         "content/cf-export-state.js",
         "content/cf-run-state.js",
+        "content/cf-export-check.js",
         "content/cf-export-run.js",
         "content/cf-export-messages.js",
         "content/cf-organize.js",

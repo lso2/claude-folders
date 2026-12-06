@@ -1,6 +1,6 @@
 // content/cf-notify.js
 // Shows the extension's toasts, action prompts, confirmations and progress readout on Claude's page.
-// Globals: cfNoticeStack, showNotification, cfNoticeCloseButton, cfNotifyAction, cfNotifyLink,
+// Globals: cfNoticeStack, showNotification, cfNoticeCloseButton, cfNotifyAction, cfNotifyLink, cfNoticeTimeout,
 //          cfClearNotice, cfClearAccessPrompt, cfConfirm, showSyncProgressBar, hideSyncProgressBar
 // Depends on: content/cf-text.js (cfEscapeHtml), inject.css (notice and confirm styles)
 // Notes: docs/notes/content/cf-notify.js.md
@@ -19,7 +19,8 @@ function cfNoticeStack() {
 // Error toasts carry the failure reason and stay up twice as long
 function showNotification(message, isError = false) {
   const notification = document.createElement('div');
-  notification.className = `claude-folders-notification ${isError ? 'error' : ''}`;
+  notification.className = 'claude-folders-notification';
+  notification.setAttribute('role', isError ? 'alert' : 'status');
   notification.textContent = message;
   cfNoticeStack().appendChild(notification);
   setTimeout(() => notification.classList.add('show'), 10);
@@ -44,7 +45,8 @@ function cfNoticeCloseButton(note) {
 function cfNotifyAction(key, message, actions, isError) {
   cfClearNotice(key);
   const note = document.createElement('div');
-  note.className = 'claude-folders-notification cf-notice' + (isError ? ' error' : '');
+  note.className = 'claude-folders-notification cf-notice';
+  note.setAttribute('role', isError ? 'alert' : 'status');
   note.setAttribute('data-cf-notice', key);
   const text = document.createElement('span');
   text.className = 'cf-notice-text';
@@ -67,8 +69,8 @@ function cfNotifyAction(key, message, actions, isError) {
   return note;
 }
 
-// A notice whose text ends in an underlined link. It stays until its close control is clicked,
-// and a second notice with the same key replaces the first.
+// A notice whose text ends in an underlined link. It stays until its close control is clicked or cfNoticeTimeout
+// removes it, and a second notice with the same key replaces the first.
 function cfNotifyLink(key, before, linkText, linkTitle, onLinkClick) {
   cfClearNotice(key);
   const note = document.createElement('div');
@@ -91,6 +93,22 @@ function cfNotifyLink(key, before, linkText, linkTitle, onLinkClick) {
   note.appendChild(cfNoticeCloseButton(note));
   cfNoticeStack().appendChild(note);
   setTimeout(() => note.classList.add('show'), 10);
+  return note;
+}
+
+// Removes the notice after ms. The timer is paused while the pointer is over the notice, for its link and its ×.
+function cfNoticeTimeout(note, ms) {
+  let timer = null;
+  const start = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      note.classList.remove('show');
+      setTimeout(() => note.remove(), 300);
+    }, ms);
+  };
+  note.addEventListener('pointerenter', () => clearTimeout(timer));
+  note.addEventListener('pointerleave', start);
+  start();
   return note;
 }
 

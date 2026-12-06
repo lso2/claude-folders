@@ -2,7 +2,7 @@
 // The pane at the Groups panel's right edge listing one group's chats, with its rename, delete and take-out buttons.
 // Globals: cfGroupPaneRowHtml, cfToggleGroupPane, cfOpenGroupPane, cfMarkGroupPaneRow, cfCloseGroupPane,
 //          cfGroupPaneOutsideClick, cfGroupPaneKeydown
-// Depends on: content/cf-groups-panel.js (cfGroupsView, cfGroupMember, cfGroupShownKeys, cfWriteGroupEdit), lib/claude-groups.js,
+// Depends on: content/cf-groups-panel.js (cfGroupsView, cfGroupMember, cfGroupShownKeys, cfWriteGroupEdit),
 //             content/cf-folder-pane.js (CF_FOLDER_PANE_STEP, cfPlaceFolderPane), content/cf-text.js, content/cf-notify.js
 //             (cfConfirm), content/cf-push.js (cfUpdatePush), content/cf-sidebar-drag.js (cfDragJustEnded), inject.css
 // Notes: docs/notes/content/cf-group-pane.js.md
@@ -73,16 +73,16 @@ function cfOpenGroupPane(panel, groupId, shown) {
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     const name = form.querySelector('input').value.trim();
-    if (name && name !== group.name) cfWriteGroupEdit(state => cfRenameGroup(state, groupId, name), `Group renamed to "${name}".`);
+    if (name && name !== group.name) cfWriteGroupEdit(() => [{ type: 'rename', groupId, name }], `Group renamed to "${name}".`);
   });
   pane.querySelector('.cf-group-delete').addEventListener('click', async () => {
     const ok = await cfConfirm(`Delete the group "${group.name}"?`, 'Its chats stay in Claude and show as ungrouped.', 'Delete group');
-    if (ok) cfWriteGroupEdit(state => cfDeleteGroup(state, groupId), `Group "${group.name}" deleted.`);
+    if (ok) cfWriteGroupEdit(() => [{ type: 'delete', groupId }], `Group "${group.name}" deleted.`);
   });
   pane.querySelectorAll('.cf-group-chat-remove').forEach(btn => {
     btn.addEventListener('click', () => {
       const key = btn.closest('.cf-group-chat').dataset.key;
-      cfWriteGroupEdit(state => cfPutInGroup(state, key, null), 'Taken out of the group.');
+      cfWriteGroupEdit(() => [{ type: 'assign', key, groupId: null }], 'Taken out of the group.');
     });
   });
   cfMarkGroupPaneRow(panel, groupId);
@@ -114,13 +114,15 @@ function cfCloseGroupPane(panel) {
 }
 
 // A click anywhere outside the open pane closes it, in the Groups panel too. The release that ends a drag and a click
-// in a dialog over the page leave it open.
+// in a dialog over the page leave it open. After a group edit from a click in the pane, the pane is drawn again before
+// this listener runs. A click in the replaced pane counts as a click in the pane.
 function cfGroupPaneOutsideClick(e) {
   const panel = document.querySelector('.claude-groups-panel');
   const pane = panel && panel.querySelector('.cf-folder-pane');
   if (!pane) return;
   const path = e.composedPath();
-  if (path.includes(pane) || cfDragJustEnded()) return;
+  const inPane = path.some(el => el === pane || (el instanceof Element && el.classList.contains('cf-folder-pane') && !!el.dataset.groupId));
+  if (inPane || cfDragJustEnded()) return;
   if (path.some(el => el instanceof Element && (el.classList.contains('cf-confirm-overlay') || el.classList.contains('cf-pd-overlay')))) return;
   cfCloseGroupPane(panel);
 }

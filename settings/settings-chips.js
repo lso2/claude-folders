@@ -69,8 +69,8 @@ function updateSettingsChipArrows() {
 document.getElementById('settingsChips').addEventListener('scroll', updateSettingsChipArrows);
 window.addEventListener('resize', updateSettingsChipArrows);
 document.getElementById('settingsChipsLeft').addEventListener('click', () => {
-  document.getElementById('settingsChips').scrollBy({ left: -240, behavior: 'smooth' });
+  document.getElementById('settingsChips').scrollBy({ left: -240 });
 });
 document.getElementById('settingsChipsRight').addEventListener('click', () => {
-  document.getElementById('settingsChips').scrollBy({ left: 240, behavior: 'smooth' });
+  document.getElementById('settingsChips').scrollBy({ left: 240 });
 });

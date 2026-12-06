@@ -5,8 +5,8 @@
 //             settings/settings-format.js (settingsTime, settingsShowResult), lib/storage-keys.js (RUN_STATE_KEY,
 //             AUTO_SYNC_KEY, AUTO_SYNC_DEFAULT), lib/folder-state.js (cfReadWriterState, cfDescribeWriter),
 //             background.js (startAutoScrape, openImportDialog, openOrganizer), settings/settings-auto-sync.js (autoSyncLabel),
-//             settings/settings-folder.js (runFolderChoose, runFolderAllow, folderButtonsFor),
-//             settings/settings-chips.js (renderSettingsChips)
+//             settings/settings-folder.js (runFolderAllow, folderButtonsFor), settings/settings-chips.js (renderSettingsChips),
+//             lib/folder-access.js (everyVisitDeclined)
 // Notes: docs/notes/settings/help.html.md
 
 let helpLoaded = false;
@@ -28,11 +28,12 @@ async function loadHelpContent() {
   }
 }
 
-// A chip filter showing one section is cleared first, so the target is in the page (settings/settings-chips.js)
+// A chip filter showing one section is cleared first, and the target is then in the page (settings/settings-chips.js).
+// The page jumps to it with no scroll animation.
 function helpScrollTo(id) {
   filterSettingsSections(null);
   const el = document.getElementById(id);
-  if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  if (el) el.scrollIntoView({ block: 'start' });
 }
 
 function helpShowResult(id, text, isError) {
@@ -48,9 +49,9 @@ async function runHelpAction(btn) {
       showSettingsTab(btn.dataset.tab);
       helpScrollTo(btn.dataset.target);
     }
-    // The Data folder section's own steps, run inside this click for Chrome's prompt
-    if (action === 'choose' || action === 'allow') {
-      const outcome = action === 'choose' ? await runFolderChoose() : await runFolderAllow();
+    // The Data folder section's own step, run inside this click for Chrome's prompt
+    if (action === 'allow') {
+      const outcome = await runFolderAllow();
       if (outcome) helpShowResult('helpFolderResult', outcome.text, !outcome.ok);
       await renderHelpStatus();
     }
@@ -80,12 +81,10 @@ async function renderHelpStatus() {
   const view = cfDescribeWriter(await cfReadWriterState());
   folder.textContent = (view.state === 'granted' ? 'Done. ' : 'Not done. ') + view.text;
   folder.classList.toggle('done', view.state === 'granted');
-  const buttons = folderButtonsFor(view);
   const allow = document.querySelector('#helpContent [data-help-action="allow"]');
-  const choose = document.querySelector('#helpContent [data-help-action="choose"]');
+  const buttons = folderButtonsFor(view, await everyVisitDeclined());
   allow.hidden = !buttons.allow;
-  choose.textContent = buttons.chooseText;
-  choose.className = buttons.chooseClass;
+  allow.textContent = buttons.allowText;
 
   const stored = await chrome.storage.local.get([RUN_STATE_KEY, AUTO_SYNC_KEY]);
   const run = stored[RUN_STATE_KEY];

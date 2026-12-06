@@ -10,7 +10,7 @@ const CF_BACKGROUND_FILES = ['lib/build-reload.js', 'lib/background-build.js', '
   'lib/activity-kinds.js', 'lib/activity-log.js', 'lib/run-failures.js', 'lib/activity-watch.js',
   'lib/account-identity.js', 'lib/account-migrate.js', 'lib/account-entries.js', 'lib/accounts.js', 'lib/tab-handoff.js', 'lib/organize-tabs.js',
   'lib/shell-address.js', 'lib/claude-tab.js', 'lib/account-restore.js', 'lib/auto-sync.js', 'lib/first-run.js', 'lib/library-refresh.js',
-  'lib/folder-worker.js', 'lib/folder-tab.js', 'lib/update-check.js', 'lib/group-pushes.js', 'lib/group-folders.js'];
+  'lib/folder-worker.js', 'lib/every-visit.js', 'lib/setup-tabs.js', 'lib/update-check.js', 'lib/group-pushes.js', 'lib/group-folders.js'];
 importScripts(...CF_BACKGROUND_FILES);
 
 let cachedData = null;
@@ -387,11 +387,6 @@ async function handleMessage(message, sender, sendResponse) {
         sendResponse(await cfCheckForUpdate(message.force === true));
         break;
 
-      // The settings page's Data folder section, where a click lets Chrome show its folder prompt (lib/folder-tab.js)
-      case 'openFolderAccess':
-        sendResponse({ success: true, tabId: await cfOpenFolderTab() });
-        break;
-
       case 'openFlagsPage': {
         // Only a browser flag page; the URL itself comes from lib/folder-picker.js
         const url = String(message.url || '');
@@ -436,12 +431,34 @@ async function handleMessage(message, sender, sendResponse) {
       }
 
       case 'folderAccessChanged':
-        // Sent by the settings page once a folder is chosen or its access allowed (lib/folder-access.js).
-        // The offline library is written into that folder after the answer (lib/library-refresh.js).
+        // Sent by the settings page, the organizer and the Allow on every visit page once access to the folder is allowed
+        // (lib/folder-access.js). The offline library is written into that folder after the answer (lib/library-refresh.js).
         cfLogActivity('Folder access', message.folderName ? `Folder access allowed for "${message.folderName}"` : 'Folder access allowed');
         await broadcastToClaudeTabs({ action: 'folderAccessChanged' });
         sendResponse({ success: true });
         await cfWriteLibraryFiles();
+        break;
+
+      // The toolbar popup's pick. The Allow on every visit page opens next and announces the access (lib/setup-tabs.js).
+      case 'folderPicked':
+        cfSetupState.picked = true;
+        cfLogActivity('Folder access', message.folderName ? `Data folder chosen: "${message.folderName}"` : 'Data folder chosen');
+        await broadcastToClaudeTabs({ action: 'folderAccessChanged' });
+        sendResponse({ success: true });
+        break;
+
+      // The setup screen of the toolbar popup clears the Claude Folders tabs before its pick (lib/setup-tabs.js)
+      case 'prepareSetupPopup':
+        sendResponse(await cfClearTabsForSetup(message.windowId));
+        break;
+
+      case 'restoreSetupTabs':
+        sendResponse(await cfRestoreSetupTabs());
+        break;
+
+      // An Allow in Chrome's prompt with Allow and Don't Allow only (lib/folder-access.js)
+      case 'reopenForEveryVisit':
+        sendResponse(await cfReopenForEveryVisit());
         break;
 
       case 'fileImportedChat':
@@ -471,9 +488,19 @@ async function handleMessage(message, sender, sendResponse) {
         sendResponse(await askFolderWorker({ action: 'folderIndexExports', after: typeof message.after === 'string' ? message.after : null }, { success: false }));
         break;
 
+      // A search with quoted text checks the export files its index found, one time slice at a time (lib/search-build.js)
+      case 'checkExports':
+        sendResponse(await askFolderWorker({ action: 'folderCheckExports', names: message.names, parts: message.parts }, { success: false }));
+        break;
+
       case 'listExports':
         // One directory read for the whole sync, not one message per chat
         sendResponse(await askFolderWorker({ action: 'folderListExports' }, { success: false, files: [] }));
+        break;
+
+      // The modified time and format of named exports, for a run's chats with no record in this browser (content/cf-export-check.js)
+      case 'exportStamps':
+        sendResponse(await askFolderWorker({ action: 'folderExportStamps', names: message.names }, { success: false }));
         break;
 
       case 'findExport':

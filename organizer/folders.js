@@ -5,7 +5,7 @@
 // Shared with the offline library.
 // Depends on: the page's state (folders, categories, currentCategory, currentSort, searchTerm, currentFolder), lib/html-escape.js (esc),
 //             organizer/app.js (saveData, refreshView: New folder in the organizer), organizer/view-controls.js (showFolderListView),
-//             the page's host file (cfHostExportFolder),
+//             the page's host file (cfHostExportFolder), lib/search-words.js (cfSearchParts, cfSearchTextHas),
 //             organizer/accounts.js (viewFolders), organizer/chats.js (renderChatList),
 //             organizer/content-search.js (contentMatchChatIds, setSearchScope)
 // Notes: docs/notes/organizer/folders.js.md
@@ -80,12 +80,13 @@ function filterFolders() {
   if (categoryFilterTerm) {
     filtered = filtered.filter(f => String(f.category || '').toLowerCase().includes(categoryFilterTerm));
   }
-  // A folder holding a chat the content search listed is shown too (organizer/content-search.js)
-  if (searchTerm) {
-    const term = searchTerm.toLowerCase();
+  // A folder whose name or chat title holds every part of the search box text (lib/search-words.js) is shown, and a
+  // folder holding a chat the content search listed too (organizer/content-search.js)
+  const parts = cfSearchParts(searchTerm);
+  if (parts.length) {
     filtered = filtered.filter(f =>
-      f.name.toLowerCase().includes(term) ||
-      (f.chats && f.chats.some(c => c.title.toLowerCase().includes(term) || contentMatchChatIds.has(c.id)))
+      cfSearchTextHas(f.name, parts) ||
+      (f.chats && f.chats.some(c => cfSearchTextHas(c.title, parts) || contentMatchChatIds.has(c.id)))
     );
   }
   return sortFolders(filtered);

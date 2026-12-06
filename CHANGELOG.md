@@ -2,6 +2,83 @@
 
 All notable changes to Claude Folders.
 
+## 1.7.2
+
+**Sync**
+
+- Export files that are current on disk are skipped when this browser has no record of them.
+- The Log tab lists export files recorded as already current on disk.
+- The popup's sync icon counts Cowork and Claude Code sessions with activity after their export.
+
+**Chat and session pages**
+
+- Fixed the export button staying green after an export.
+- Fixed Export and Add to folder appearing in Claude's sidebar header on Cowork pages.
+
+**Organizer search**
+
+- View export and Show in folder open the newest of a chat's export files.
+
+## 1.7.1
+
+**Data folder access**
+
+- A new install opens the popup on its data folder setup.
+- Choose data folder opens the folder picker in the popup and on the settings page.
+- The Allow on every visit page opens after a folder is chosen, and saving then works through browser restarts.
+- The popup's folder access banner was replaced by a notice shown only while the data folder's access has ended.
+- Allow on every visit can be chosen again after Don't allow.
+- An update of the extension opens the Allow on every visit page when the data folder's access has ended.
+- Allow folder access in the organizer's search shows the browser's prompt in the organizer.
+- Removed the folder access buttons from claude.ai.
+- Error messages and notices are shown without a red background.
+
+**Sync**
+
+- The check before exporting shows each step and each Cowork session it reads for a new turn.
+- Cowork sessions are read for their newest turn 4 at a time.
+- Pause and Stop work during the check.
+- Fixed the sync stopping at "Checking N chats against the files on disk" for a Cowork session with no export record.
+- An error during a sync ends it and shows the error on the sync bar.
+- A Cowork export in an older format is written again.
+- A Cowork read with no answer within 60 seconds ends with an error.
+- A chats folder that cannot be listed stops the export with its error.
+
+**Notices**
+
+- The Saved notice after an export is removed after 6 seconds.
+
+**Popup**
+
+- The popup draws its folders without waiting for the data file to be saved.
+
+**Organizer search**
+
+- Search matches the text typed exactly, punctuation and single characters included.
+- Text in double quotes matches as one phrase.
+- Snippets mark every match and show JSON text in exports without escape codes.
+- The folder cards and the Cards and List views use the same matching as the chat list.
+- The offline library runs a typed search again once its folder access is allowed.
+- Each listed chat shows its first and last message dates, with the date the list is sorted on in bold.
+- Each listed chat names its account while more than one account is shown.
+- Snippets show the matching message as plain text with its speaker, without the export header.
+- Clicking a listed chat's title opens its export.
+- View export appears before the exports are indexed.
+- Show in folder opens File Explorer at a chat's export, from the chat list and from the export's page, with Claude Folders Helper.
+- View chat is on every listed chat, other accounts' chats included.
+- Download exports a listed chat of this account that has no export.
+- Downloading one chat uses the chat's own organization.
+- Another account's chats are sorted by their dates.
+- Sort by Most recent message and Oldest message are named Last message and First message.
+
+**Groups**
+
+- Group changes made in the Groups panel and by dragging show in Claude's sidebar without a reload.
+- Group changes from linked folder edits show in Claude's sidebar without a reload.
+- New groups made on a chats page are chat groups in Claude.
+- The Groups panel lists each group's chats in the order Claude's sidebar shows.
+- Fixed the group pane closing when a chat is taken out with ×.
+
 ## 1.7.0
 
 **Claude groups**

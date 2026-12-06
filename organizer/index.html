@@ -137,7 +137,7 @@
                         <div class="content-search-head">
                             <h2 class="content-search-title">Chats</h2>
                             <span id="contentSearchStatus" class="content-search-status" role="status" aria-live="polite"></span>
-                            <button id="contentSearchAccess" class="btn-secondary content-search-access" hidden>Open folder access</button>
+                            <button id="contentSearchAccess" class="btn-secondary content-search-access" hidden>Allow folder access</button>
                             <!-- Which matches are listed, and the caret that collapses the list -->
                             <div class="content-search-tools">
                                 <div class="content-search-modes" role="group" aria-label="Chats listed">
@@ -151,8 +151,8 @@
                                     <select id="contentSearchSort" class="content-search-sort-select cf-select">
                                         <option value="match">Best match</option>
                                         <option value="name">Name</option>
-                                        <option value="recent">Most recent message</option>
-                                        <option value="oldest">Oldest message</option>
+                                        <option value="recent">Last message</option>
+                                        <option value="oldest">First message</option>
                                         <option value="exported">Export date</option>
                                     </select>
                                 </label>
@@ -203,8 +203,8 @@
                                 <span class="content-search-sort-label">Sort by</span>
                                 <select class="content-search-sort-select chat-sort-select cf-select" aria-label="Sort the chats by">
                                     <option value="name">Name</option>
-                                    <option value="recent">Most recent message</option>
-                                    <option value="oldest">Oldest message</option>
+                                    <option value="recent">Last message</option>
+                                    <option value="oldest">First message</option>
                                     <option value="exported">Export date</option>
                                 </select>
                             </label>
@@ -275,8 +275,8 @@
                             <span class="content-search-sort-label">Sort by</span>
                             <select class="content-search-sort-select chat-sort-select cf-select" aria-label="Sort the chats by">
                                 <option value="name">Name</option>
-                                <option value="recent">Most recent message</option>
-                                <option value="oldest">Oldest message</option>
+                                <option value="recent">Last message</option>
+                                <option value="oldest">First message</option>
                                 <option value="exported">Export date</option>
                             </select>
                         </label>
@@ -345,6 +345,7 @@
     <script src="../lib/update-notice.js"></script>
     <script src="../lib/chat-markdown.js"></script>
     <script src="../lib/handle-storage.js"></script>
+    <script src="../lib/folder-access.js"></script>
     <script src="../lib/data-file.js"></script>
     <script src="../lib/export-files.js"></script>
     <script src="../lib/export-state.js"></script>
@@ -374,8 +375,14 @@
     <script src="run-pane.js"></script>
     <script src="run-start.js"></script>
     <script src="content-index.js"></script>
+    <script src="content-match.js"></script>
     <script src="content-sort.js"></script>
+    <script src="content-snippet.js"></script>
+    <script src="content-rows.js"></script>
+    <script src="content-status.js"></script>
     <script src="content-search.js"></script>
+    <script src="content-actions.js"></script>
+    <script src="content-controls.js"></script>
     <script src="view-controls.js"></script>
     <script src="organizer-host.js"></script>
 </body>

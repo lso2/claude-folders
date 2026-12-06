@@ -10,18 +10,19 @@
 </head>
 <body>
   <div class="popup-container">
-    <!-- Setup Screen -->
+    <!-- Setup Screen: step 1 of the data folder setup. Step 2 is every-visit/index.html (popup/popup-setup.js). -->
     <div id="setupScreen" class="screen">
       <div class="setup-content">
         <svg width="48" height="48" viewBox="0 0 18 18" fill="currentColor" class="setup-icon">
           <path d="M2 3h6l2 2h6v10H2V3z"/>
         </svg>
         <h2>Welcome to Claude Folders</h2>
-        <p>Organize your Claude conversations into folders</p>
-        <button id="selectFolderBtn" class="btn-primary">
+        <p class="setup-step-label">Data folder setup: step 1 of 2</p>
+        <p>Chats are saved as markdown files in the data folder. Pick an empty folder, such as Documents/Claude-Data, or the data folder used before.</p>
+        <button id="selectFolderBtn" class="btn-primary" disabled>
           Choose data folder
         </button>
-        <p class="help-text">Opens the settings page.</p>
+        <p class="setup-next">Step 2, Allow on every visit, is shown next on its own page.</p>
       </div>
     </div>
 
@@ -56,13 +57,14 @@
         </div>
       </header>
 
+      <!-- Shown while Chrome's access to the data folder has ended. Its button runs step 2 again (popup/popup-setup.js). -->
+      <div id="popupAccessNotice" class="popup-access-notice" hidden>
+        <p id="popupAccessText"></p>
+        <button id="popupAccessAllow" class="btn-primary">Allow on every visit</button>
+      </div>
+
       <!-- The notice for a newer version on GitHub (lib/update-notice.js) -->
       <div class="cf-update-slot"></div>
-
-      <div id="folderAccessBanner" class="access-banner hidden">
-        <span id="folderAccessText" class="access-banner-text"></span>
-        <button id="folderAccessBtn" class="access-banner-btn">Allow folder access</button>
-      </div>
 
       <!-- The organize steps, shown and collapsed by the square-check, above the search and categories -->
       <div id="setupInstructions" class="setup-instructions hidden">
@@ -265,8 +267,10 @@
   <script src="../lib/update-notice.js"></script>
   <script src="../lib/page-dialog.js"></script>
   <script src="../lib/chat-markdown.js"></script>
+  <script src="../lib/cowork-api.js"></script>
   <script src="../lib/handle-storage.js"></script>
-  <script src="../lib/folder-state.js"></script>
+  <script src="../lib/folder-picker.js"></script>
+  <script src="../lib/folder-access.js"></script>
   <script src="../lib/data-file.js"></script>
   <script src="../lib/export-files.js"></script>
   <script src="../lib/export-state.js"></script>
@@ -275,7 +279,7 @@
   <script src="../lib/organize-json.js"></script>
   <script src="../lib/account-view.js"></script>
   <script src="../lib/account-view-store.js"></script>
-  <script src="popup-access.js"></script>
+  <script src="popup-setup.js"></script>
   <script src="popup.js"></script>
   <script src="popup-folders.js"></script>
   <script src="popup-accounts.js"></script>

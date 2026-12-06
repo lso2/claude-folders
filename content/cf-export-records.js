@@ -7,14 +7,14 @@
 // Notes: docs/notes/content/cf-export-records.js.md
 
 // details: { filename, mark } of the file just written by this build, in EXPORT_FORMAT. The file is on
-// disk whether or not its record was written, and the state of the page's export button is read again.
+// disk whether or not its record was written, and the page's export button shows that file.
 async function markChatAsExported(chatId, details) {
   try {
     await recordExports([{ chatId, filename: details && details.filename, mark: details && details.mark, format: EXPORT_FORMAT }]);
   } catch (e) {
     console.log('[EXPORT] Failed to mark as exported:', e.message);
   }
-  cfOnExportRecorded(chatId);
+  cfOnExportRecorded(chatId, details && details.filename);
 }
 
 // One storage write for every chat found already on disk. An earlier export time is kept.

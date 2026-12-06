@@ -1,12 +1,15 @@
 // popup/popup.js
 // Starts the toolbar popup: checks the data folder, loads folder data and wires the header controls.
-// Globals: folders, categories, allChats, metadata, currentFilter, searchTerm, init, checkDataFolder,
-//          showSetupScreen, showMainScreen, countChatsInData, loadData, saveData, setupEventListeners,
-//          setStepsOpen, showStepsWhenUnorganized
-// Depends on: the lib/ files and popup parts listed in popup/popup.html
+// Globals: folders, popupReadingFile, categories, allChats, metadata, currentFilter, searchTerm, init, startMainScreen,
+//          checkDataFolder, showSetupScreen, showMainScreen, countChatsInData, loadData, usePopupData, drawPopupData,
+//          refreshFromDataFile, saveData, setupEventListeners, setStepsOpen, showStepsWhenUnorganized
+// Depends on: the lib/ files and popup parts listed in popup/popup.html, popup/popup-setup.js (cfPrepareSetupPopup,
+//             cfChooseFolderInPopup, cfShowAccessNotice)
 // Notes: docs/notes/popup/popup.js.md
 
 let folders = [];
+// True while the data file is read with no data stored in the extension (popup/popup-folders.js renderFolders)
+let popupReadingFile = false;
 let categories = [];
 let allChats = [];
 let metadata = {};
@@ -19,42 +22,40 @@ function init() {
   console.log('[POPUP] init');
   
   checkDataFolder().then(hasFolder => {
-    if (hasFolder) {
-      showMainScreen();
-      loadData().then(() => {
-        setupEventListeners();
-        showStepsWhenUnorganized();
-        renderPopupSyncIcon();
-        // The account dropdown and the folders it shows (popup/popup-accounts.js)
-        return loadPopupAccounts();
-      }).then(() => {
-        renderPopupAccountSelect();
-        applyPopupAccountView();
-      });
-    } else {
-      showSetupScreen();
-    }
+    if (hasFolder) startMainScreen();
+    else showSetupScreen();
   });
 }
 
-// A folder whose check failed opens the main screen, where the access banner shows the failed step
+function startMainScreen() {
+  showMainScreen();
+  cfShowAccessNotice();
+  loadData().then((cacheData) => {
+    setupEventListeners();
+    showStepsWhenUnorganized();
+    renderPopupSyncIcon();
+    refreshFromDataFile(cacheData).then(drawn => { if (drawn) showStepsWhenUnorganized(); });
+    // The account dropdown and the folders it shows (popup/popup-accounts.js)
+    return loadPopupAccounts();
+  }).then(() => {
+    renderPopupAccountSelect();
+    applyPopupAccountView();
+  });
+}
+
+// A folder whose check failed opens the main screen
 async function checkDataFolder() {
   const access = await checkFolderAccess();
   return access.hasHandle || !!access.error;
 }
 
-// A folder chosen in this popup would give the background writer no access. The settings page is where it is chosen.
+// Step 1 of the data folder setup (popup/popup-setup.js). The button is enabled once the Claude Folders tabs are closed.
 function showSetupScreen() {
   document.getElementById('setupScreen').classList.remove('hidden');
   document.getElementById('mainScreen').classList.add('hidden');
-  document.getElementById('selectFolderBtn').addEventListener('click', async () => {
-    try {
-      await chrome.runtime.sendMessage({ action: 'openFolderAccess' });
-      window.close();
-    } catch (error) {
-      cfPageAlert('Settings page not opened', error.message);
-    }
-  });
+  const button = document.getElementById('selectFolderBtn');
+  button.addEventListener('click', cfChooseFolderInPopup);
+  cfPrepareSetupPopup().finally(() => { button.disabled = false; });
 }
 
 // The update check runs with the main screen (lib/update-notice.js)
@@ -72,63 +73,63 @@ function countChatsInData(data) {
   return count;
 }
 
+// The popup draws the background's copy of the data first (chrome.storage.local cachedData), so the first drawing
+// waits for no read in the data folder. refreshFromDataFile reads the data file after that. Resolves to the copy.
 async function loadData() {
-  console.log('[POPUP] ===== loadData START =====');
-  
-  let fileData = null;
+  const started = Date.now();
   let cacheData = null;
-  
   try {
-    fileData = await readDataFile();
-    console.log('[POPUP] File:', fileData?.folders?.length || 0, 'folders');
-  } catch (e) {
-    console.log('[POPUP] File read failed:', e.message);
-  }
-  
-  try {
-    const result = await chrome.storage.local.get('cachedData');
-    cacheData = result.cachedData;
-    console.log('[POPUP] Cache:', cacheData?.folders?.length || 0, 'folders');
+    cacheData = (await chrome.storage.local.get('cachedData')).cachedData || null;
   } catch (e) {
     console.log('[POPUP] Cache read failed:', e.message);
   }
-  
-  const fileChats = countChatsInData(fileData);
-  const cacheChats = countChatsInData(cacheData);
-  const fileFolders = fileData?.folders?.length || 0;
-  const cacheFolders = cacheData?.folders?.length || 0;
-  console.log('[POPUP] File has', fileChats, 'chats in', fileFolders, 'folders, cache has', cacheChats, 'chats in', cacheFolders, 'folders');
-  
-  // The cache wins unless the file holds more chats or more folders
-  const fileNewer = fileChats > cacheChats || fileFolders > cacheFolders;
-  const data = fileNewer ? fileData : (cacheData || fileData);
-  
-  if (data) {
-    folders = data.folders || [];
-    categories = data.categories || ['Personal', 'Work', 'Projects'];
-    metadata = data.metadata || {};
-  } else {
-    folders = [];
-    categories = ['Personal', 'Work', 'Projects'];
-    metadata = {};
-  }
-  
+  usePopupData(cacheData);
+  popupReadingFile = !cacheData;
+  drawPopupData();
+  console.log('[POPUP] Drawn from the cache:', folders.length, 'folders,', allChats.length, 'chats,', Date.now() - started, 'ms');
+  return cacheData;
+}
+
+function usePopupData(data) {
+  folders = (data && data.folders) || [];
+  categories = (data && data.categories) || ['Personal', 'Work', 'Projects'];
+  metadata = (data && data.metadata) || {};
   allChats = [];
   folders.forEach(f => {
     if (f.chats) allChats.push(...f.chats);
   });
-  
-  console.log('[POPUP] folders:', folders.length);
-  console.log('[POPUP] allChats:', allChats.length);
-  
-  // Data read from a file holding more than the cache goes to the background, which keeps it
-  if (fileNewer) await saveData();
-  
-  console.log('[POPUP] ===== loadData END =====');
-  
+}
+
+function drawPopupData() {
   renderCategoryFilters();
   renderFolders();
   updateStats();
+}
+
+// A data file holding more chats or more folders than the cache is drawn and sent to the background, which keeps
+// it. With no cache, the file is drawn. Resolves true when the file was drawn.
+async function refreshFromDataFile(cacheData) {
+  const started = Date.now();
+  let fileData = null;
+  try {
+    fileData = await readDataFile();
+  } catch (e) {
+    console.log('[POPUP] File read failed:', e.message);
+  }
+  const fileChats = countChatsInData(fileData);
+  const fileFolders = (fileData && fileData.folders && fileData.folders.length) || 0;
+  console.log('[POPUP] Data file read in', Date.now() - started, 'ms:', fileChats, 'chats in', fileFolders, 'folders');
+  const fileNewer = fileChats > countChatsInData(cacheData) || fileFolders > ((cacheData && cacheData.folders && cacheData.folders.length) || 0);
+  const wasReading = popupReadingFile;
+  popupReadingFile = false;
+  if (!fileData || (cacheData && !fileNewer)) {
+    if (wasReading) drawPopupData();
+    return false;
+  }
+  usePopupData(fileData);
+  drawPopupData();
+  if (fileNewer) await saveData();
+  return true;
 }
 
 // The background stores the change and writes the data file through the folder writer. edit describes the one

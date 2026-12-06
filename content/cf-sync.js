@@ -3,7 +3,7 @@
 // Globals: cfRelativeToISODate, CF_SYNC_OVERLAP_DAYS, CF_SYNC_CLEAN_PAGES, cfParseChatLink,
 //          cfFindScroller, CF_MORE_CONTROL, cfIsOwnUi, cfAdvanceChatList, cfCollectChatsByScrolling,
 //          cfReadWatermark, cfWriteWatermark, cfHeldChatIds, cfCreatedAtListed, cfCollectAllChats, scrapeAllChats,
-//          cfNoteAutoResult, scrapeRecentsPage, cfSyncProgress
+//          cfNoteAutoResult, scrapeRecentsPage, cfRunSync, cfSyncProgress
 // Depends on: content/cf-sync-control.js (Pause, Resume, Stop and the × of the progress bar),
 //             lib/chat-exporter.js, content/cf-disk.js, content/cf-export-run.js,
 //             content/cf-sync-summary.js, content/cf-cowork-sync.js, content/cf-run-state.js,
@@ -369,6 +369,22 @@ async function scrapeRecentsPage(fullResync = false, auto = false, rewriteAll = 
   
   // Mark sync in progress to suppress monitor notifications
   syncInProgress = true;
+  try {
+    await cfRunSync(fullResync, auto, rewriteAll);
+  } catch (e) {
+    // An exception ends the run with its own text, and the bar shows that text with Start
+    const text = `Sync stopped: ${e.name}: ${e.message}`;
+    console.log('[SCRAPER]', text);
+    cfRunFinish([], [], text);
+    if (auto) cfNoteAutoResult(true, text);
+    cfShowSyncStopped(text);
+  } finally {
+    syncInProgress = false;
+  }
+}
+
+// The sync after its start checks: the conversation list is read and stored, and the export run writes the chats
+async function cfRunSync(fullResync, auto, rewriteAll) {
   
   // Hide any existing sync notification
   hideSyncNotification();
@@ -412,6 +428,7 @@ async function scrapeRecentsPage(fullResync = false, auto = false, rewriteAll = 
   // Send everything: background adds new chats and refreshes changed metadata, then writes the library's data.js
   let libraryWritten = null;
   if (collected.length > 0) {
+    cfSyncProgress(`Saving the list of ${collected.length} chat${collected.length === 1 ? '' : 's'}...`);
     try {
       const stored = await chrome.runtime.sendMessage({ action: 'scrapedChats', chats: collected });
       libraryWritten = !!(stored && stored.libraryWritten);
@@ -460,8 +477,8 @@ async function scrapeRecentsPage(fullResync = false, auto = false, rewriteAll = 
       rewriteAll,
       waitIfPaused: cfSyncWaitIfPaused,
       isCancelled: cfSyncStopRequested,
-      onCheck: (count) => {
-        cfSyncProgress(`Checking ${count} chat${count === 1 ? '' : 's'} against the files on disk...`);
+      onCheck: (step, chat) => {
+        cfSyncProgress(chat ? `${step}: ${String(chat.title || 'Untitled').substring(0, 30)}` : step);
       },
       // An outdated export written again reads Updating, a new one Exporting
       onProgress: (done, total, chat, detail, updating) => {
@@ -485,7 +502,7 @@ async function scrapeRecentsPage(fullResync = false, auto = false, rewriteAll = 
     cfShowSyncStopped(`Sync stopped: ${done}`);
     return;
   }
-  const accessError = accessNeeded ? `${outcome.aborted}. Allow folder access, then run the sync again.` : null;
+  const accessError = accessNeeded ? `${outcome.aborted}. Allow on every visit is in the Data folder section of the settings page.` : null;
   cfRunFinish(summary.lines.concat(summary.details), outcome ? outcome.files : [], accessError, outcome ? outcome.failures : [], summary.sublines);
   if (!auto) {
     showSyncSuccessModal(summary, accessNeeded);

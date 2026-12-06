@@ -2,7 +2,7 @@
 // Renders the popup's folder list, category filters and folder menu, and edits categories.
 // Globals: showEditCategoriesModal, renderCategoriesList, renderCategoryFilters, renderFolders,
 //          showFolderMenu, showRenameFolderModal, showDeleteFolderModal, updateStats, popupEsc
-// Depends on: popup/popup.js (state, saveData), popup/popup.html (renameFolderModal, confirmDeleteModal),
+// Depends on: popup/popup.js (state, saveData, popupReadingFile), popup/popup.html (renameFolderModal, confirmDeleteModal),
 //             popup/popup-accounts.js (popupShownFolders)
 // Notes: docs/notes/popup/popup-folders.js.md
 
@@ -89,8 +89,13 @@ function renderFolders() {
     );
   }
   
+  // With nothing stored in the extension yet, the data file is read before the list says it is empty
+  if (shown.length === 0 && popupReadingFile) {
+    container.innerHTML = `<div class="empty-state"><p>Reading the data folder...</p></div>`;
+    return;
+  }
   if (shown.length === 0) {
-    container.innerHTML = `<div class="empty-state"><p>No folders yet</p><p>Import chats using the button above</p></div>`;
+    container.innerHTML = `<div class="empty-state"><p>No folders yet</p><p>Sync saves the chats of the account signed in on claude.ai.</p></div>`;
     return;
   }
   

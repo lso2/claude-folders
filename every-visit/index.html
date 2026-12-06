@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<!-- every-visit/index.html
+     Data folder setup, step 2 of 2: Chrome's Allow on every visit for the data folder picked in the toolbar popup.
+     The background opens it once the popup has closed with its pick, after an update of the extension when Chrome's
+     access to the folder has ended (lib/every-visit.js), and after an Allow in Chrome's prompt with Allow and Don't
+     Allow only (lib/setup-tabs.js). The popup's notice for ended access opens it with its click. Every button runs
+     Chrome's prompt in its own click (every-visit/every-visit.js).
+     Notes: docs/notes/every-visit/index.html.md -->
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Claude Folders: Allow on every visit</title>
+  <link rel="stylesheet" href="../lib/color-variants.css">
+  <link rel="stylesheet" href="every-visit.css">
+</head>
+<body>
+  <main class="ev-page">
+    <section class="ev-card" aria-labelledby="evTitle">
+      <p class="ev-step">Data folder setup: step 2 of 2</p>
+      <h1 class="ev-title" id="evTitle">Allow on every visit</h1>
+      <p class="ev-folder" id="evFolder">Reading the data folder...</p>
+      <p class="ev-text">Chrome ends Claude Folders' access to the data folder when the last Claude Folders page closes. With Allow on every visit, chats are saved to the folder with no Claude Folders page open and after every restart.</p>
+      <p class="ev-ask" id="evAsk"></p>
+      <div class="ev-actions">
+        <button type="button" class="ev-btn ev-btn-main" id="evAllow" hidden>Allow on every visit</button>
+      </div>
+      <p class="ev-result" id="evResult" hidden></p>
+    </section>
+    <section class="ev-card" id="evNext" aria-labelledby="evNextTitle" hidden>
+      <h2 class="ev-next-title" id="evNextTitle">Next: sync the chats</h2>
+      <p class="ev-text">Every chat of the account signed in on claude.ai is saved as a markdown file in the data folder. The sync runs in a claude.ai tab. With none open, a new claude.ai tab is opened for it.</p>
+      <div class="ev-actions">
+        <button type="button" class="ev-btn" id="evSync">Sync now</button>
+      </div>
+      <p class="ev-result" id="evSyncResult" hidden></p>
+    </section>
+  </main>
+  <script src="../lib/build-reload.js"></script>
+  <script src="../lib/apply-update.js"></script>
+  <script src="../lib/storage-keys.js"></script>
+  <script src="../lib/color-variants.js"></script>
+  <script src="../lib/button-color.js"></script>
+  <script src="../lib/handle-storage.js"></script>
+  <script src="../lib/folder-access.js"></script>
+  <script src="every-visit.js"></script>
+</body>
+</html>

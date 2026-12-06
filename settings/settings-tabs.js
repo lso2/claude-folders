@@ -1,7 +1,7 @@
 // settings/settings-tabs.js
 // Switches the settings page between its Settings, Import/Export, Log, Help and About tabs in the sidebar.
 // The Settings tab's name in the page and its address is main. The address #folder is the Settings tab
-// scrolled to the Data folder section, the address every Allow folder access button opens (lib/folder-tab.js).
+// scrolled to the Data folder section.
 // Globals: SETTINGS_TABS, showSettingsTab, firstSettingsTab, showTabOfAddress
 // Depends on: lib/storage-keys.js (HELP_ON_OPEN_KEY), settings/settings-chips.js (renderSettingsChips)
 // Notes: docs/notes/settings/settings-tabs.js.md

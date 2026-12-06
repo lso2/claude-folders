@@ -108,7 +108,6 @@ async function cfOpenImportDialog(preselectKey) {
   try {
     context = await cfMigrationContext();
   } catch (e) {
-    planEl.classList.add('cf-import-error');
     planEl.textContent = 'The data folder was not read: ' + e.message;
     return;
   }

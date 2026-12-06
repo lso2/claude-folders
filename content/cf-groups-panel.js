@@ -3,7 +3,7 @@
 // Globals: groupsPanelOpen, cfGroupsView, cfGroupsExpanded, CF_GROUP_MODES, CF_GROUP_CARET, CF_GROUP_PANE_ICON, toggleGroupsPanel,
 //          cfCloseGroupsPanel, closeGroupsPanelOnOutsideClick, cfLoadGroupsView, cfGroupMember, cfGroupShownKeys, cfGroupInlineHtml,
 //          cfGroupRowHtml, cfRenderGroupsPanel, cfSetGroupExpanded, cfWireGroupInline, cfNewGroupMode, cfWriteGroupEdit
-// Depends on: lib/claude-groups.js, lib/chat-exporter.js, content/cf-text.js (cfStripGlyphs), content/cf-notify.js, content/cf-folder-pane.js
+// Depends on: lib/claude-groups.js, content/cf-group-store.js, lib/chat-exporter.js, content/cf-text.js (cfStripGlyphs), content/cf-notify.js, content/cf-folder-pane.js
 //             (CF_FOLDER_PANE_STEP), content/cf-group-pane.js, content/cf-panel.js, content/cf-panel-host.js, content/cf-row-hover.js,
 //             content/cf-sidebar.js (CF_GROUPS_ICON), content/cf-group-sync.js, content/cf-push.js, content/cf-sidebar-drag.js, inject.css
 // Notes: docs/notes/content/cf-groups-panel.js.md
@@ -13,8 +13,9 @@ let groupsPanelOpen = false;
 let cfGroupsView = null;
 // The groups whose chats are listed under their row, each with the number of chats shown
 const cfGroupsExpanded = new Map();
-// The panel's sections: a group without a mode is shown in Claude's chats sidebar, a 'cowork' group in its Cowork sidebar
-const CF_GROUP_MODES = [{ mode: null, label: 'Chats' }, { mode: 'cowork', label: 'Cowork' }];
+// The panel's sections: a 'chat' group or one without a mode is shown in Claude's chats sidebar, a 'cowork' group in
+// its Cowork sidebar
+const CF_GROUP_MODES = [{ modes: [null, 'chat'], label: 'Chats' }, { modes: ['cowork'], label: 'Cowork' }];
 // The caret after a group's name, drawn like the caret of Claude's sidebar section headers: 14px and pointing down
 // for an open group. inject.css turns it a quarter left for a closed group.
 const CF_GROUP_CARET = '<svg class="cf-group-caret" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" ' +
@@ -71,14 +72,15 @@ function closeGroupsPanelOnOutsideClick(e) {
   cfCloseGroupsPanel();
 }
 
-// Reads the groups of the organization this tab uses, and hands them to the folder link (content/cf-group-sync.js)
+// Reads the groups Claude's sidebar shows for the organization this tab uses, then runs the folder link's sync
+// (content/cf-group-sync.js)
 async function cfLoadGroupsView() {
   let orgId = null;
   try {
     orgId = await window.chatExporter.getActiveOrganizationId();
     const { store } = await cfReadGroupStore(orgId);
     cfGroupsView = { orgId, groups: cfGroupsOfStore(store), error: null };
-    cfReportGroups(orgId, store);
+    cfSyncGroupsNow();
   } catch (e) {
     console.log('[GROUPS] Groups not read:', e.message);
     cfGroupsView = { orgId, groups: (cfGroupsView && cfGroupsView.groups) || [], error: e.message };
@@ -98,11 +100,9 @@ function cfGroupMember(key) {
   return { kind, id, title, url };
 }
 
-// The group's keys in the order Claude's sidebar shows them. A group in customGroupOrderedIds keeps its stored order.
-// Claude sorts any other group itself, and its sidebar list of the group (measured: aside [data-group-list="<id>"]
-// [data-row-key]) gives that order. Keys missing from that list follow in their stored order.
+// The group's keys in the order of its list in Claude's sidebar (aside [data-group-list="<id>"] [data-row-key]). Keys
+// missing from that list follow in their stored order, and a group with no list there is in its stored order.
 function cfGroupShownKeys(group) {
-  if (group.ordered) return group.keys;
   const list = document.querySelector(`aside [data-group-list="${CSS.escape(group.id)}"]`);
   if (!list) return group.keys;
   const listed = Array.from(list.querySelectorAll('[data-row-key]')).map(row => row.getAttribute('data-row-key')).filter(key => group.keys.includes(key));
@@ -156,11 +156,11 @@ function cfRenderGroupsPanel(panel) {
   else if (!view.groups.length && !view.error) body = '<div class="folders-empty"><p>No groups yet</p><p class="cf-groups-hint">New groups appear in Claude\'s sidebar.</p></div>';
   else {
     body = view.error ? `<div class="cf-groups-error">Groups not read: ${cfEscapeHtml(view.error)}</div>` : '';
-    CF_GROUP_MODES.forEach(({ mode, label }) => {
-      const list = view.groups.filter(g => (g.mode || null) === mode);
+    CF_GROUP_MODES.forEach(({ modes, label }) => {
+      const list = view.groups.filter(g => modes.includes(g.mode || null));
       if (list.length) body += `<div class="folder-category-group"><div class="folder-category-header">${label}</div>${rowsOf(list)}</div>`;
     });
-    const other = view.groups.filter(g => !CF_GROUP_MODES.some(m => m.mode === (g.mode || null)));
+    const other = view.groups.filter(g => !CF_GROUP_MODES.some(m => m.modes.includes(g.mode || null)));
     if (other.length) body += `<div class="folder-category-group"><div class="folder-category-header">Other</div>${rowsOf(other)}</div>`;
   }
   panel.innerHTML = `
@@ -190,9 +190,8 @@ function cfRenderGroupsPanel(panel) {
     e.preventDefault();
     const name = form.querySelector('input').value.trim();
     if (!name) return;
-    const id = 'cg-' + crypto.randomUUID();
     const mode = cfNewGroupMode();
-    cfWriteGroupEdit(state => cfCreateGroup(state, id, name, mode), `Group "${name}" created.`);
+    cfWriteGroupEdit(() => [{ type: 'create', name, mode }], `Group "${name}" created.`);
   });
   panel.querySelector('.cf-groups-refresh-btn').addEventListener('click', () => {
     cfLoadGroupsView().then(() => { if (document.body.contains(panel)) cfRenderGroupsPanel(panel); });
@@ -242,20 +241,23 @@ function cfWireGroupInline(panel, block) {
   });
 }
 
-// A new group is made for the sidebar this page shows: Cowork pages make Cowork groups
+// A new group is made for the sidebar this page shows, with the mode Claude's own sidebar gives a new group there:
+// 'cowork' on Cowork pages and 'chat' on other pages
 function cfNewGroupMode() {
-  return location.pathname.startsWith('/cowork') ? 'cowork' : null;
+  return location.pathname.startsWith('/cowork') ? 'cowork' : 'chat';
 }
 
-// Writes one edit to Claude's group store. The open panel draws the groups as written, and the folder link reads them.
-// Used by the panel, the pane and a chat dropped on a group (content/cf-drag.js). Returns true once written.
-async function cfWriteGroupEdit(edit, doneText) {
+// Sends one edit to Claude's sidebar store (content/cf-group-store.js): Claude's sidebar shows it at once, and Claude's
+// page saves it. The open panel draws the groups as edited, and the folder link follows them. plan(store) returns the
+// edits. Used by the panel, the pane and a chat dropped on a group (content/cf-drag.js). Returns true once sent.
+async function cfWriteGroupEdit(plan, doneText) {
   const busy = document.querySelector('.claude-groups-panel');
   if (busy) busy.classList.add('cf-groups-busy');
   try {
     const orgId = (cfGroupsView && cfGroupsView.orgId) || await window.chatExporter.getActiveOrganizationId();
-    const store = await cfChangeGroups(orgId, edit);
+    const store = await cfChangeGroups(orgId, plan);
     cfGroupsView = { orgId, groups: cfGroupsOfStore(store), error: null };
+    if (store.left.length) throw new Error('the group is not in Claude\'s groups');
     cfReportGroups(orgId, store);
     showNotification(doneText);
     return true;
