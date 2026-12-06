@@ -6,7 +6,8 @@
 // Depends on: content/cf-state.js (allChats, folders), content/cf-text.js (cfStripGlyphs), content/cf-data.js (loadData),
 //             content/cf-notify.js (showNotification), content/cf-panel.js (toggleFoldersPanel), content/cf-groups-panel.js
 //             (toggleGroupsPanel, groupsPanelOpen, cfGroupsView, cfGroupShownKeys, cfWriteGroupEdit), content/cf-group-drop.js,
-//             lib/claude-groups.js, lib/cowork-api.js (isCoworkSessionId), background.js (assignChatToFolder), inject.css
+//             lib/claude-groups.js, content/cf-group-store.js (cfReadGroupStore), lib/cowork-api.js (isCoworkSessionId),
+//             background.js (assignChatToFolder), inject.css
 // Notes: docs/notes/content/cf-drag.js.md
 
 // The chat being dragged: { id, url, title, stored }. Claude's own sidebar rows are not draggable (draggable="false").
@@ -131,26 +132,30 @@ async function cfDropOnFolder(chat, target) {
 async function cfDropOnGroupName(chat, target) {
   const key = cfGroupKey(chat.id);
   if (/^ungrouped$/i.test(target.name)) {
-    await cfWriteGroupEdit(state => cfPutInGroup(state, key, null), `"${chat.title}" taken out of its group.`);
+    await cfWriteGroupEdit(() => [{ type: 'assign', key, groupId: null }], `"${chat.title}" taken out of its group.`);
     return;
   }
   const orgId = await window.chatExporter.getActiveOrganizationId();
   const groups = cfGroupsOfStore((await cfReadGroupStore(orgId)).store);
   const group = groups.find(g => g.id === target.id) || groups.find(g => g.name === target.name);
   if (!group) throw new Error(`no group named "${target.name}" is in Claude's groups`);
-  await cfWriteGroupEdit(state => cfPutInGroup(state, key, group.id), `"${chat.title}" put in "${group.name}".`);
+  await cfWriteGroupEdit(() => [{ type: 'assign', key, groupId: group.id, order: [key] }], `"${chat.title}" put in "${group.name}".`);
 }
 
-// A drop at a place in a group's list sets the group's order (lib/claude-groups.js cfPlaceInGroup). A drop on a group's
-// row or pane puts the chat first in the group's stored order.
+// A drop at a place in a group's list sets the group's order (lib/claude-groups.js cfOrderWithKeyAt) and adds the
+// group to Claude's ordered groups. A drop on a group's row or pane puts the chat first in the group's stored order.
 async function cfDropChat(chat, target) {
   const key = cfGroupKey(chat.id);
   try {
     if (target.kind === 'folder') await cfDropOnFolder(chat, target);
     if (target.kind === 'group' && target.place) {
-      await cfWriteGroupEdit(state => cfPlaceInGroup(state, key, target.id, target.place.shownKeys, target.place.beforeKey), `"${chat.title}" put in "${target.name}".`);
+      await cfWriteGroupEdit(store => {
+        const group = cfGroupsOfStore(store).find(g => g.id === target.id);
+        const order = cfOrderWithKeyAt(group ? group.keys : [], key, target.place.shownKeys, target.place.beforeKey);
+        return [{ type: 'assign', key, groupId: target.id, order, ordered: true }];
+      }, `"${chat.title}" put in "${target.name}".`);
     }
-    if (target.kind === 'group' && !target.place) await cfWriteGroupEdit(state => cfPutInGroup(state, key, target.id), `"${chat.title}" put in "${target.name}".`);
+    if (target.kind === 'group' && !target.place) await cfWriteGroupEdit(() => [{ type: 'assign', key, groupId: target.id, order: [key] }], `"${chat.title}" put in "${target.name}".`);
     if (target.kind === 'section') await cfDropOnGroupName(chat, target);
   } catch (e) {
     console.log('[DRAG] Drop of', chat.id, 'not saved:', e.message);

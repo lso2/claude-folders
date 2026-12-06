@@ -1,7 +1,7 @@
 // settings/settings-folder.js
 // The settings page's Data folder section: the folder, the access the background writer has, and the buttons for that state.
-// Globals: settingsFolderEls, folderButtonsFor, renderFolderSection, finishFolderChange, runFolderAllow, runFolderChoose,
-//          showFolderResult, onFolderAllowClick, onFolderChooseClick
+// Globals: settingsFolderEls, folderButtonsFor, renderFolderSection, finishFolderChange, finishWithEveryVisit,
+//          runFolderAllow, runFolderChoose, showFolderResult, onFolderAllowClick, onFolderChooseClick
 // Depends on: lib/handle-storage.js (cfFolderState), lib/folder-state.js, lib/folder-access.js, lib/folder-picker.js,
 //             settings/settings-format.js (settingsShowResult), settings/settings-accounts.js (renderAccountsSection),
 //             settings/settings-helper.js (renderHelperSection)
@@ -9,20 +9,26 @@
 
 const settingsFolderEls = {
   status: document.getElementById('folderStatus'),
+  everyVisit: document.getElementById('folderEveryVisit'),
+  declined: document.getElementById('folderDeclined'),
+  setup: document.getElementById('folderSetup'),
   allow: document.getElementById('folderAllow'),
   choose: document.getElementById('folderChoose'),
   flag: document.getElementById('folderFlag'),
   result: document.getElementById('folderResult')
 };
 
-// The buttons a folder state offers, shared with Step 1 of the Help tab. Allow access appears for a folder
-// without access. Choosing is the main button when no folder is stored or the stored one was not read.
-function folderButtonsFor(view) {
-  const choosing = view.state === 'none' || view.state === 'unreadable';
+// The buttons a folder state offers, shared with Step 1 of the Help tab. Allow on every visit appears for a folder
+// without access, as Allow access while Chrome's next prompt has Allow and Don't Allow only (declined, from
+// lib/folder-access.js everyVisitDeclined). With no stored folder, the setup runs from the toolbar popup
+// (lib/setup-tabs.js). A stored folder that was not read gets Choose folder as its main button.
+function folderButtonsFor(view, declined) {
   return {
-    allow: !choosing && view.state !== 'granted',
-    chooseText: choosing ? 'Choose folder' : 'Choose another folder',
-    chooseClass: choosing ? 'btn' : 'btn btn-light'
+    allow: view.state === 'prompt',
+    allowText: declined ? 'Allow access' : 'Allow on every visit',
+    choose: view.state !== 'none',
+    chooseText: view.state === 'unreadable' ? 'Choose folder' : 'Choose another folder',
+    chooseClass: view.state === 'unreadable' ? 'btn' : 'btn btn-light'
   };
 }
 
@@ -37,6 +43,9 @@ async function renderFolderSection() {
     view.text += ` Background writer: no answer (${writer.error || 'no response'}).`;
   }
   els.flag.hidden = true;
+  els.everyVisit.hidden = true;
+  els.declined.hidden = true;
+  els.setup.hidden = true;
   if (view.state === 'none' && !cfFolderPickerAvailable()) {
     els.status.textContent = CF_PICKER_MISSING + (cfPickerFlagAvailable() ? ' ' + CF_PICKER_FLAG_HINT : '');
     els.flag.hidden = !cfPickerFlagAvailable();
@@ -45,15 +54,20 @@ async function renderFolderSection() {
     return view;
   }
   els.status.textContent = view.text;
-  const buttons = folderButtonsFor(view);
+  const declined = await everyVisitDeclined();
+  const buttons = folderButtonsFor(view, declined);
   els.allow.hidden = !buttons.allow;
-  els.choose.hidden = false;
+  els.allow.textContent = buttons.allowText;
+  els.everyVisit.hidden = !buttons.allow || declined;
+  els.declined.hidden = !buttons.allow || !declined;
+  els.setup.hidden = view.state !== 'none';
+  els.choose.hidden = !buttons.choose;
   els.choose.textContent = buttons.chooseText;
   els.choose.className = buttons.chooseClass;
   return view;
 }
 
-// A new folder or a grant is announced to the claude.ai tabs and redraws the sections that read the folder
+// Allowed access is announced to the claude.ai tabs and redraws the sections that read the folder
 async function finishFolderChange(folderName) {
   await announceFolderAccess(folderName);
   await renderFolderSection();
@@ -61,15 +75,28 @@ async function finishFolderChange(folderName) {
   await renderHelperSection(true);
 }
 
+// Access from Chrome's prompt with Allow and Don't Allow only. Chrome offers Allow on every visit once it has ended:
+// the background closes every Claude Folders page, this one too, and opens the Allow on every visit page
+// (lib/folder-access.js reopenForEveryVisit). An answer here means this page stayed open, and the access with it.
+async function finishWithEveryVisit(folderName, label) {
+  const answer = await reopenForEveryVisit();
+  console.log('[SETTINGS] Reopen answer:', JSON.stringify(answer));
+  await finishFolderChange(folderName);
+  return { ok: !!answer.success, text: answer.success ? `${label}Access: allowed.` : `${label}Access: allowed. The Claude Folders pages were not closed: ${answer.error}` };
+}
+
 // Each returns { ok, text } for the clicked page part to show, or null for a cancelled folder choice.
-// Chrome's prompt appears during the click. After a browser restart it offers Allow on every visit.
+// Chrome's prompt appears during the click. Once the folder's access has ended, it offers Allow on every visit.
+// After a prompt that ended with no access, Chrome's next prompt has Allow and Don't Allow only, and the every-visit
+// prompt returns once the access from its Allow has ended (measured in Chromium 153).
 async function runFolderAllow() {
   try {
     const result = await grantFolderAccess();
     if (!result.granted) {
       await renderFolderSection();
-      return { ok: false, text: `Access: not allowed (${result.permission}).` };
+      return { ok: false, text: 'Access: not allowed.' };
     }
+    if (result.declinedBefore) return await finishWithEveryVisit(result.folderName, '');
     await finishFolderChange(result.folderName);
     return { ok: true, text: 'Access: allowed.' };
   } catch (e) {
@@ -77,15 +104,16 @@ async function runFolderAllow() {
   }
 }
 
+// A pick in a tab shows Chrome's prompt with Allow and Don't Allow after the folder dialog (measured in Chromium 153)
 async function runFolderChoose() {
   try {
     const result = await chooseDataFolder();
+    await recordFolderAnswer(result.permission);
     if (!result.granted) {
       await renderFolderSection();
-      return { ok: false, text: `Data folder: ${result.folderName}. Access: not allowed (${result.permission}).` };
+      return { ok: false, text: `Data folder: ${result.folderName}. Access: not allowed.` };
     }
-    await finishFolderChange(result.folderName);
-    return { ok: true, text: `Data folder: ${result.folderName}. Access: allowed.` };
+    return await finishWithEveryVisit(result.folderName, `Data folder: ${result.folderName}. `);
   } catch (e) {
     return e.name === 'AbortError' ? null : { ok: false, text: `${e.name}: ${e.message}` };
   }

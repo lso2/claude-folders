@@ -1,6 +1,6 @@
 // organizer/accounts.js
 // The organizer's account dropdown and the folders of the accounts it shows.
-// Globals: organizerOtherAccounts, organizerAccountView, organizerCurrentKey, viewFolders, ownAccountEntry,
+// Globals: organizerOtherAccounts, organizerAccountView, organizerCurrentKey, viewFolders, viewAccountLabels, ownAccountEntry,
 //          loadOrganizerAccounts, buildViewFolders, renderAccountSelect, applyOrganizerAccountView
 // Shared with the offline library.
 // Depends on: organizer/home-views.js (renderHomeView), lib/account-view.js, the page's state (folders, metadata),
@@ -15,6 +15,9 @@ let organizerAccountView = null;
 let organizerCurrentKey = null;
 // The folders the page draws: this login's folders, or the view's mix with other accounts' chats
 let viewFolders = [];
+// Chat id -> its account's label, for every chat while the view shows chats of more than one account, else empty
+// (organizer/content-rows.js)
+let viewAccountLabels = new Map();
 
 function ownAccountEntry() {
   const recorded = (metadata && metadata.account) || {};
@@ -42,7 +45,11 @@ async function loadOrganizerAccounts() {
 // A chat of another account carries cfAccountLabel, and only own folders can be changed here.
 function buildViewFolders() {
   const accounts = [ownAccountEntry(), ...organizerOtherAccounts];
-  viewFolders = cfFoldersForView(accounts, organizerAccountView, organizerCurrentKey).map(f => {
+  const built = cfFoldersForView(accounts, organizerAccountView, organizerCurrentKey);
+  const keys = new Set(built.flatMap(f => f.rows.map(r => r.account.key)));
+  viewAccountLabels = new Map();
+  if (keys.size > 1) built.forEach(f => f.rows.forEach(r => viewAccountLabels.set(r.chat.id, cfAccountLabel(r.account))));
+  viewFolders = built.map(f => {
     const chats = f.rows.map(r => r.account.current ? r.chat : { ...r.chat, cfAccountLabel: cfAccountLabel(r.account) });
     return {
       id: f.id,

@@ -13,24 +13,29 @@ async function checkExportFileExists(chatId, chatTitle) {
   return await checkExportExists(filename);
 }
 
-// The background asks the offscreen writer to fetch and save this one chat
-// The folder worker writes the file. This page records it, since the offscreen writer has no chrome.storage.
+// The background asks the offscreen writer to fetch and save this one chat. The folder worker writes the file, and
+// this page records it: the offscreen writer has no chrome.storage. The chat's own organization is sent with it, and
+// without one the worker uses the organization of the last claude.ai page (lib/folder-ops.js handleExportChatById).
+// Resolves to { success } or { success: false, error }.
 async function downloadSingleChat(chatId, chatTitle) {
+  const chat = folders.flatMap(f => f.chats || []).find(c => c.id === chatId);
   try {
     const response = await chrome.runtime.sendMessage({
       action: 'exportChatById',
       chatId: chatId,
-      chatTitle: chatTitle
+      chatTitle: chatTitle,
+      orgId: (chat && chat.orgId) || null
     });
     if (!response || !response.success) {
-      console.log('[ORGANIZER] Not downloaded:', chatTitle, '-', (response && response.error) || 'the response was empty');
-      return false;
+      const error = (response && response.error) || 'the background answered nothing';
+      console.log('[ORGANIZER] Not downloaded:', chatTitle, '-', error);
+      return { success: false, error };
     }
     await recordExports([{ chatId, filename: response.filename, mark: response.mark, format: EXPORT_FORMAT }]);
-    return true;
+    return { success: true };
   } catch (e) {
     console.log('[ORGANIZER] Not downloaded:', chatTitle, '-', e.message);
-    return false;
+    return { success: false, error: e.message };
   }
 }
 function showChatMenu(btn, chatId) {

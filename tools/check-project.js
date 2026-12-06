@@ -14,7 +14,7 @@ const ROOT = path.resolve(__dirname, '..');
 const DOCS_ROOT = path.resolve(ROOT, '..', 'docs');
 const SIZE_LIMIT = 30 * 1024;
 const IGNORED_DIRS = new Set(['.git', 'node_modules', 'docs', '.bak', '.complete', '.run', '_scripts', '.not__current']);
-const PAGES = ['popup/popup.html', 'organizer/index.html', 'organizer/export-view.html', 'offscreen.html', 'standalone/index.html', 'standalone/view.html', 'update/index.html', 'settings/index.html'];
+const PAGES = ['popup/popup.html', 'organizer/index.html', 'organizer/export-view.html', 'offscreen.html', 'standalone/index.html', 'standalone/view.html', 'update/index.html', 'settings/index.html', 'every-visit/index.html'];
 // Node tools are run by hand, so this list is their load list
 const NODE_TOOLS = ['tools/check-project.js'];
 // standalone/data.js is written into the user's data folder at runtime, never shipped
@@ -33,6 +33,7 @@ const RUNTIME_COPIES = {
   'standalone/search-words.js': 'lib/search-words.js',
   'standalone/search-store.js': 'lib/search-store.js',
   'standalone/search-index.js': 'lib/search-index.js',
+  'standalone/search-check.js': 'lib/search-check.js',
   'standalone/account-view.js': 'lib/account-view.js',
   'standalone/account-entries.js': 'lib/account-entries.js',
   'standalone/account-file-list.js': 'lib/account-file-list.js',
@@ -44,8 +45,14 @@ const RUNTIME_COPIES = {
   'standalone/home-views.js': 'organizer/home-views.js',
   'standalone/analytics.js': 'organizer/analytics.js',
   'standalone/content-index.js': 'organizer/content-index.js',
+  'standalone/content-match.js': 'organizer/content-match.js',
   'standalone/content-sort.js': 'organizer/content-sort.js',
+  'standalone/content-snippet.js': 'organizer/content-snippet.js',
+  'standalone/content-rows.js': 'organizer/content-rows.js',
+  'standalone/content-status.js': 'organizer/content-status.js',
   'standalone/content-search.js': 'organizer/content-search.js',
+  'standalone/content-actions.js': 'organizer/content-actions.js',
+  'standalone/content-controls.js': 'organizer/content-controls.js',
   'standalone/view-controls.js': 'organizer/view-controls.js'
 };
 
@@ -170,7 +177,13 @@ let build;
 try { build = topLevelConst(BUILD_FILE, 'CF_BACKGROUND_BUILD'); } catch (e) { build = undefined; }
 if (build !== manifest.version) report(`${BUILD_FILE} has CF_BACKGROUND_BUILD ${build} and manifest.json has version ${manifest.version}`);
 
-checkWorld('content scripts', contentList);
+// Content scripts share top-level names only within one script world: the extension's own world or the page's (MAIN)
+const contentWorlds = {};
+manifest.content_scripts.forEach(cs => {
+  const world = cs.world || 'ISOLATED';
+  contentWorlds[world] = (contentWorlds[world] || []).concat(cs.js || []);
+});
+Object.entries(contentWorlds).forEach(([world, list]) => checkWorld(`content scripts (${world} world)`, list));
 checkWorld('service worker', workerList);
 PAGES.forEach(page => checkWorld(page, loadLists[page].filter(f => !RUNTIME_GENERATED.includes(f))));
 

@@ -2,7 +2,8 @@
 // The organizer home's Categories, Cards and List views of the folders and chats the account dropdown shows.
 // Globals: HOME_VIEWS, HOME_PAGE, homeView, homeShown, homeViewItems, renderHomeView, setHomeView, loadHomeView
 // Shared with the offline library.
-// Depends on: the page's state (viewFolders, searchTerm), organizer/chat-rows.js (renderChatRows),
+// Depends on: the page's state (viewFolders, searchTerm), lib/search-words.js (cfSearchParts, cfSearchTextHas),
+//             organizer/chat-rows.js (renderChatRows),
 //             organizer/chat-sort.js (sortChatItems), cfStoreGet and cfStoreSet (lib/page-store.js, or standalone/library-store.js),
 //             ORGANIZER_HOME_VIEW_KEY (lib/storage-keys.js, or standalone/library-store.js)
 // Notes: docs/notes/organizer/home-views.js.md
@@ -14,16 +15,16 @@ const HOME_PAGE = 100;
 let homeView = 'categories';
 let homeShown = HOME_PAGE;
 
-// Each chat of the view once with its folder. The search box's text narrows them by chat title or folder name,
-// as it narrows the folder cards of the Categories view.
+// Each chat of the view once with its folder. The search box's text narrows them to the chats whose title, or whose
+// folder's name, holds every part of it (lib/search-words.js), as it narrows the folder cards of the Categories view.
 function homeViewItems() {
-  const term = String(searchTerm || '').trim().toLowerCase();
+  const parts = cfSearchParts(searchTerm);
   const seen = new Set();
   const items = [];
   viewFolders.forEach(folder => (folder.chats || []).forEach(chat => {
     if (seen.has(chat.id)) return;
     seen.add(chat.id);
-    if (term && !String(chat.title || '').toLowerCase().includes(term) && !String(folder.name || '').toLowerCase().includes(term)) return;
+    if (parts.length && !cfSearchTextHas(chat.title, parts) && !cfSearchTextHas(folder.name, parts)) return;
     items.push({ chat, folder });
   }));
   return items;

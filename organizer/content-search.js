@@ -1,25 +1,26 @@
 // organizer/content-search.js
-// Lists the chats of the account view, or of the open folder, whose title or exported text has the search box's words.
-// Globals: CONTENT_SEARCH_MIN, CONTENT_SEARCH_PAGE, CONTENT_SEARCH_WAIT_MS, contentMatchChatIds, contentSearchSeq,
-//          contentSearchTimer, contentSearchState, contentSearchMode, contentSearchCollapsed, scheduleContentSearch,
-//          runContentSearch, contentSearchRows, contentSearchShownRows, renderContentSearch, contentSearchRowHtml,
-//          contentSnippetHtml, contentReadExport, fillContentSnippets, openContentExport, setContentSearchMode,
-//          setContentSearchCollapsed, refreshContentSearchRows, setContentSearchProgress, contentSearchInFolder,
-//          contentSearchFolders, setSearchScope
-// Depends on: organizer/content-index.js, organizer/content-sort.js, organizer/folders.js (renderFolderList), lib/search-words.js,
-//             lib/chat-markdown.js, lib/html-escape.js, the page's state (viewFolders, currentFolder) and the page's host file
-//             (cfHostReadExport, cfHostOpenExport, cfHostOpenFolderAccess). Shared with the offline library.
+// Lists the chats of the account view, or of the open folder, whose title or exported text holds every part of the search box text.
+// Globals: CONTENT_SEARCH_MIN, CONTENT_SEARCH_PAGE, CONTENT_SEARCH_WAIT_MS, contentMatchChatIds, contentSearchSeq, contentSearchTimer,
+//          contentSearchState, contentSearchMode, contentSearchCollapsed, contentSearchInFolder, contentExportedPrefixes,
+//          contentHelperAsked, scheduleContentSearch, runContentSearch, findContentFiles, contentSearchRows, contentSearchFolders,
+//          setSearchScope, refreshContentSearchRows, contentSearchShownRows, renderContentSearch, contentReadExport, fillContentSnippets,
+//          loadContentExports, askContentHelper
+// Depends on: organizer/ content-index.js, content-match.js, content-status.js, content-sort.js, content-rows.js, content-snippet.js,
+//             chat-rows.js, folders.js; lib/ search-words.js, chat-markdown.js, html-escape.js; the page's state (viewFolders,
+//             currentFolder) and host file (cfHostReadExport, cfHostHelperReady). Shared with the library.
 // Notes: docs/notes/organizer/content-search.js.md
 
 // Characters typed before chats are listed, rows shown at first and added by Show more, and the pause after typing
-const CONTENT_SEARCH_MIN = 2;
+const CONTENT_SEARCH_MIN = 1;
 const CONTENT_SEARCH_PAGE = 50;
 const CONTENT_SEARCH_WAIT_MS = 250;
 // Ids of the listed chats. organizer/folders.js shows the folders holding them.
 let contentMatchChatIds = new Set();
 let contentSearchSeq = 0;
 let contentSearchTimer = null;
-// The last search: { text, tokens, rows, shown, index } where index is the index update's answer
+// The last search: { text, parts, matched, rows, shown, index, stage }. parts: the search box text's parts
+// (lib/search-words.js cfSearchParts). matched: the names of the export files holding every part, null until the exports
+// are searched. index: the search of the exports' answer, null while it runs. stage: the step shown while it runs.
 let contentSearchState = null;
 // The matches listed: 'all', 'title' or 'content'. Every page load starts on 'all'.
 let contentSearchMode = 'all';
@@ -27,90 +28,82 @@ let contentSearchMode = 'all';
 let contentSearchCollapsed = false;
 // True while a folder is open: the search lists that folder's chats (setSearchScope)
 let contentSearchInFolder = false;
+// The lowercase id prefixes of the chats with an export (organizer/chat-rows.js loadExportedPrefixes)
+let contentExportedPrefixes = new Set();
+let contentHelperAsked = false;
 
 function scheduleContentSearch(term) {
   clearTimeout(contentSearchTimer);
   contentSearchTimer = setTimeout(() => runContentSearch(term), CONTENT_SEARCH_WAIT_MS);
 }
 
-// The bar under the heading while the exports are read for search. checked and total null: the count of files
-// is not known yet, and the bar moves without a fill. done: the bar is hidden.
-function setContentSearchProgress(checked, total, done) {
-  const bar = document.getElementById('contentSearchProgress');
-  const fill = bar.firstElementChild;
-  const known = Number.isFinite(total) && total > 0;
-  // A search typed while an update runs keeps the count the bar already shows
-  if (!done && !known && !bar.hidden && !bar.classList.contains('indeterminate')) return;
-  bar.hidden = !!done;
-  if (done) return;
-  bar.classList.toggle('indeterminate', !known);
-  fill.style.width = known ? `${Math.min(100, Math.round(checked / total * 100))}%` : '';
-  if (known) {
-    bar.setAttribute('aria-valuenow', String(checked));
-    bar.setAttribute('aria-valuemax', String(total));
-  } else {
-    bar.removeAttribute('aria-valuenow');
-    bar.removeAttribute('aria-valuemax');
-  }
-}
-
-// Title matches are listed at once. Matches in the exported text are added when the index is up to date.
+// Title matches are listed first. Matches in the exported text are added when the exports are searched.
 async function runContentSearch(term) {
   const seq = ++contentSearchSeq;
   const text = String(term || '').trim();
+  const parts = cfSearchParts(text);
   const section = document.getElementById('contentSearch');
-  if (text.length < CONTENT_SEARCH_MIN) {
+  if (text.length < CONTENT_SEARCH_MIN || !parts.length) {
     section.hidden = true;
     contentSearchState = null;
     contentMatchChatIds = new Set();
     setContentSearchProgress(null, null, true);
     return;
   }
-  const tokens = cfSearchTokens(text);
-  contentSearchState = { text, tokens, rows: contentSearchRows(text, tokens, false), shown: CONTENT_SEARCH_PAGE, index: null };
+  askContentHelper();
+  contentSearchState = { text, parts, matched: null, rows: contentSearchRows(parts, null), shown: CONTENT_SEARCH_PAGE, index: null, stage: '' };
   section.hidden = false;
   renderContentSearch();
-  if (!tokens.length) {
-    setContentSearchProgress(null, null, true);
-    return;
-  }
-  // An index already up to date answers at once, and the bar is hidden again before it is drawn
+  loadContentExports();
+  // An index already up to date answers with no wait, and the bar is hidden again before it is drawn
   setContentSearchProgress(null, null, false);
-  // One index update serves every search typed while it runs. Its progress goes to the search
-  // shown now, whichever search started the update.
-  const index = await refreshContentIndex((checked, total) => {
-    if (!contentSearchState || contentSearchState.index) return;
-    setContentSearchProgress(checked, total, false);
-    document.getElementById('contentSearchStatus').textContent = `Reading the chat exports for search: ${checked.toLocaleString()} of ${total.toLocaleString()} files`;
-  });
+  // One index update serves every search typed while it runs. Its progress appears in the status of the search on
+  // screen, whichever search started the update.
+  const index = await refreshContentIndex(showContentIndexProgress);
   if (seq !== contentSearchSeq) return;
+  const found = index.success ? await findContentFiles(parts, seq, index) : index;
+  if (found === null) return;
   setContentSearchProgress(null, null, true);
-  contentSearchState.index = index;
-  if (index.success) contentSearchState.rows = contentSearchRows(text, tokens, true);
+  contentSearchState.index = found;
+  if (found.success) {
+    contentSearchState.matched = new Set(found.matched);
+    contentSearchState.rows = contentSearchRows(parts, contentSearchState.matched);
+  }
   renderContentSearch();
   fillContentSnippets(seq);
 }
 
-// Each chat of the view once: { chat, folder, byTitle, matchFiles, files }, title matches first, then the newest.
-// matchFiles are the chat's export files holding every word. withText: the index is read for matches.
-function contentSearchRows(text, tokens, withText) {
-  const lower = text.toLowerCase();
-  const matched = new Set();
-  if (withText && contentIndexWords) {
-    for (const [name, words] of contentIndexWords) {
-      if (tokens.every(t => words.includes(t))) matched.add(name);
-    }
-  }
+// The export files whose text holds every part: the words in memory first, then the files' text for a part with
+// spaces (organizer/content-match.js). index: the index update's answer. Resolves to { success, matched, unread,
+// firstError }, the check's failure, or null once a newer search started.
+async function findContentFiles(parts, seq, index) {
+  setContentSearchStage('Searching the chat exports...', null, null);
+  const found = await contentScanWords(parts, seq);
+  if (found === null) return null;
+  const answer = { success: true, matched: found, unread: index.unread, firstError: index.firstError };
+  if (!found.length || !parts.some(part => part.includes(' '))) return answer;
+  const checked = await contentCheckParts(found, parts, seq, (done, total) => {
+    setContentSearchStage(`Checking ${total.toLocaleString()} export${total === 1 ? '' : 's'} for the quoted text: ${done.toLocaleString()} of ${total.toLocaleString()}`, done, total);
+  });
+  if (checked === null || !checked.success) return checked;
+  return { success: true, matched: checked.matched, unread: answer.unread + checked.unread, firstError: answer.firstError || checked.firstError };
+}
+
+// Each chat of the view once: { chat, folder, byTitle, matchFiles, files, exported }, title matches first, then the
+// newest. matchFiles are the chat's export files holding every part. matched: the names of every such file, or null
+// before the exports are searched.
+function contentSearchRows(parts, matched) {
   const rows = [];
   const seen = new Set();
   contentSearchFolders().forEach(folder => (folder.chats || []).forEach(chat => {
     if (seen.has(chat.id)) return;
     const files = contentIndexFiles.get(exportIdPrefix(chat.id).toLowerCase()) || [];
-    const matchFiles = files.filter(name => matched.has(name));
-    const byTitle = String(chat.title || '').toLowerCase().includes(lower);
+    const matchFiles = matched ? files.filter(name => matched.has(name)) : [];
+    const byTitle = cfSearchTextHas(chat.title || '', parts);
     if (!byTitle && !matchFiles.length) return;
     seen.add(chat.id);
-    rows.push({ chat, folder, byTitle, matchFiles, files });
+    const exported = files.length > 0 || contentExportedPrefixes.has(exportIdPrefix(chat.id).toLowerCase());
+    rows.push({ chat, folder, byTitle, matchFiles, files, exported });
   }));
   return rows.sort((a, b) => (b.byTitle - a.byTitle) || (new Date(b.chat.date || 0) - new Date(a.chat.date || 0)));
 }
@@ -129,12 +122,12 @@ function setSearchScope(inFolder) {
   refreshContentSearchRows();
 }
 
-// The account dropdown changes viewFolders. The last search's rows are built again from the index already
-// read, which holds the exports of every account, so the list shows the matches of the accounts now chosen.
+// The account dropdown changes viewFolders. The last search's rows are built again from the export files it found,
+// which hold the exports of every account, and the list shows the matches of the accounts now chosen.
 function refreshContentSearchRows() {
   const state = contentSearchState;
   if (!state) return;
-  state.rows = contentSearchRows(state.text, state.tokens, !!(state.index && state.index.success));
+  state.rows = contentSearchRows(state.parts, state.matched);
   state.shown = CONTENT_SEARCH_PAGE;
   renderContentSearch();
   fillContentSnippets(contentSearchSeq);
@@ -149,71 +142,16 @@ function contentSearchShownRows(state) {
 
 function renderContentSearch() {
   const state = contentSearchState;
-  const status = document.getElementById('contentSearchStatus');
   const list = document.getElementById('contentSearchList');
   const more = document.getElementById('contentSearchMore');
-  const access = document.getElementById('contentSearchAccess');
   const rows = sortContentRows(contentSearchShownRows(state));
   contentMatchChatIds = new Set(rows.map(r => r.chat.id));
-  const n = rows.length;
-  const by = contentSearchMode === 'title' ? ' by title' : contentSearchMode === 'content' ? ' by exported text' : '';
-  const count = (n === 0 ? 'No chat matches' : n === 1 ? '1 chat matches' : `${n.toLocaleString()} chats match`) + by;
-  const failed = state.index && !state.index.success;
-  const titleOnly = contentSearchMode === 'all' ? `${count} by title` : count;
-  if (!state.tokens.length) status.textContent = titleOnly;
-  else if (!state.index) status.textContent = `${titleOnly}. Reading the chat exports for search...`;
-  else if (failed) status.textContent = `${titleOnly}. The exports were not searched: ${state.index.error}`;
-  else status.textContent = count;
-  status.classList.toggle('error', !!failed);
-  access.hidden = !(failed && ['no-folder', 'permission', 'unreadable'].includes(state.index.code));
+  renderContentSearchStatus();
   list.innerHTML = rows.slice(0, state.shown).map(contentSearchRowHtml).join('');
-  const left = n - state.shown;
+  const left = rows.length - state.shown;
   more.hidden = left <= 0;
   more.textContent = `Show ${Math.min(CONTENT_SEARCH_PAGE, left).toLocaleString()} more`;
   renderFolderList();
-}
-
-// Another account's chat opens only in a browser signed in to it. Its title opens the chat's export
-// in a new tab, and with no export the title is plain text.
-function contentSearchRowHtml(row) {
-  const chat = row.chat;
-  const name = esc(chat.title || 'Untitled');
-  const file = row.matchFiles[0] || row.files[0];
-  let title = `<a class="content-search-chat" href="${safeUrl(chat.url)}" target="_blank" rel="noopener">${name}</a>`;
-  if (chat.cfAccountLabel) {
-    title = file
-      ? `<a class="content-search-chat content-search-export" href="#" data-file="${esc(file)}" data-title="${name}" title="Open this chat's export">${name}</a>`
-      : `<span class="content-search-chat">${name}</span>`;
-  }
-  const meta = [`<span class="content-search-tag">${esc(row.folder.category)}</span>`, `<span>${esc(row.folder.name)}</span>`];
-  if (chat.cfAccountLabel) meta.push(`<span>${esc(chat.cfAccountLabel)}</span>`);
-  const view = file ? `<button class="btn-secondary content-search-view" data-file="${esc(file)}" data-title="${esc(chat.title || 'Untitled')}">View export</button>` : '';
-  const snippet = row.matchFiles.length ? `<div class="content-search-snippet" data-file="${esc(row.matchFiles[0])}"></div>` : '';
-  return `<li class="content-search-row"><div class="content-search-main">${title}<div class="content-search-meta">${meta.join('')}</div>${snippet}</div>${view}</li>`;
-}
-
-// The text around the first place the search text, else one of its words, is found, with that part marked
-function contentSnippetHtml(content, text, tokens) {
-  const quote = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  let found = new RegExp(quote(text), 'iu').exec(content);
-  for (let i = 0; !found && i < tokens.length; i++) found = new RegExp(quote(tokens[i]), 'iu').exec(content);
-  if (!found) return '';
-  const at = found.index;
-  const end = at + found[0].length;
-  // About 90 characters on each side, cut at a space so no word is split
-  let from = Math.max(0, at - 90);
-  if (from > 0) {
-    const space = content.slice(from, at).search(/\s/);
-    if (space >= 0) from += space + 1;
-  }
-  let to = Math.min(content.length, end + 90);
-  if (to < content.length) {
-    const tail = content.slice(end, to);
-    const space = Math.max(tail.lastIndexOf(' '), tail.lastIndexOf('\n'));
-    if (space > 0) to = end + space;
-  }
-  const flat = (s) => esc(s.replace(/\s+/g, ' '));
-  return `${from > 0 ? '…' : ''}${flat(content.slice(from, at))}<mark>${flat(content.slice(at, end))}</mark>${flat(content.slice(end, to))}${to < content.length ? '…' : ''}`;
 }
 
 // { success, content } or { success: false, error } (cfHostReadExport)
@@ -229,57 +167,29 @@ async function fillContentSnippets(seq) {
     const res = await contentReadExport(cell.dataset.file);
     if (seq !== contentSearchSeq) return;
     cell.dataset.read = '1';
-    cell.innerHTML = res.success ? contentSnippetHtml(res.content, contentSearchState.text, contentSearchState.tokens) : esc(`The export was not read: ${res.error}`);
+    cell.innerHTML = res.success ? contentSnippetHtml(res.content, contentSearchState.parts) : esc(`The export was not read: ${res.error}`);
   }
 }
 
-function openContentExport(filename, title) {
-  cfHostOpenExport(filename, title);
+// The chats with an export, listed before the search index (organizer/chat-rows.js loadExportedPrefixes, kept until a
+// sync or an import). Rows drawn before the list are drawn again with View export.
+function loadContentExports() {
+  loadExportedPrefixes().then(prefixes => {
+    if (prefixes === contentExportedPrefixes) return;
+    contentExportedPrefixes = prefixes;
+    refreshContentSearchRows();
+  });
 }
 
-// The mode buttons show which is chosen; the list and the folder grid are drawn again for it
-function setContentSearchMode(mode) {
-  contentSearchMode = mode;
-  document.querySelectorAll('#contentSearch .content-search-mode').forEach(btn => {
-    const on = btn.dataset.mode === mode;
-    btn.classList.toggle('active', on);
-    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+// Asked once per page. Rows drawn before the answer are drawn again with Show in folder.
+function askContentHelper() {
+  if (contentHelperAsked) return;
+  contentHelperAsked = true;
+  cfHostHelperReady().then(ready => {
+    contentHelperReady = ready;
+    if (ready && contentSearchState) {
+      renderContentSearch();
+      fillContentSnippets(contentSearchSeq);
+    }
   });
-  if (!contentSearchState) return;
-  contentSearchState.shown = CONTENT_SEARCH_PAGE;
-  renderContentSearch();
-  fillContentSnippets(contentSearchSeq);
 }
-
-function setContentSearchCollapsed(collapsed) {
-  contentSearchCollapsed = collapsed;
-  const btn = document.getElementById('contentSearchCollapse');
-  const label = collapsed ? 'Expand the chat list' : 'Collapse the chat list';
-  document.getElementById('contentSearchBody').hidden = collapsed;
-  document.getElementById('contentSearch').classList.toggle('collapsed', collapsed);
-  btn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
-  btn.setAttribute('aria-label', label);
-  btn.title = label;
-}
-
-document.addEventListener('DOMContentLoaded', () => {
-  document.getElementById('contentSearchList')?.addEventListener('click', (e) => {
-    const btn = e.target.closest('.content-search-view, .content-search-export');
-    if (!btn) return;
-    e.preventDefault();
-    openContentExport(btn.dataset.file, btn.dataset.title);
-  });
-  document.querySelectorAll('#contentSearch .content-search-mode').forEach(btn => {
-    btn.addEventListener('click', () => setContentSearchMode(btn.dataset.mode));
-  });
-  document.getElementById('contentSearchCollapse')?.addEventListener('click', () => setContentSearchCollapsed(!contentSearchCollapsed));
-  document.getElementById('contentSearchMore')?.addEventListener('click', () => {
-    if (!contentSearchState) return;
-    contentSearchState.shown += CONTENT_SEARCH_PAGE;
-    renderContentSearch();
-    fillContentSnippets(contentSearchSeq);
-  });
-  document.getElementById('contentSearchAccess')?.addEventListener('click', () => {
-    cfHostOpenFolderAccess();
-  });
-});

@@ -1,12 +1,13 @@
 // organizer/organizer-host.js
-// Connects the organizer modules the offline library shares to the extension's background and storage.
-// standalone/library-host.js has the same names for the library page.
+// Connects the organizer modules shared with the offline library to the extension. standalone/library-host.js has the same names.
 // Globals: CF_HOST_MISSING_EXPORT, cfHostChatMenu, cfHostExportFolder, cfHostListAccounts, cfHostReadAccountView,
 //          cfHostStoreAccountView, cfHostImportAccount, cfHostExportedChats, cfHostOpenChat, cfHostMissingExport,
-//          cfHostIndexStep, cfHostReadExport, cfHostOpenExport, cfHostOpenFolderAccess
-// Depends on: background.js (listAccounts, listExports, indexExports, readExportFile, openFolderAccess), organizer/viewer.js,
-//             organizer/chat-actions.js, organizer/run-start.js, organizer/accounts.js, organizer/content-index.js,
-//             lib/account-view-store.js, lib/chat-markdown.js, lib/export-state.js, lib/storage-keys.js
+//          cfHostIndexStep, cfHostReadExport, cfHostExportFileUrl, cfHostExportChat, cfHostHelperReady,
+//          cfHostRevealExport, cfHostOpenFolderAccess, cfHostCheckExports
+// Depends on: background.js (listAccounts, listExports, indexExports, checkExports, readExportFile, helperStatus, revealExport),
+//             organizer/viewer.js, organizer/chat-actions.js, organizer/run-start.js, organizer/accounts.js,
+//             organizer/content-index.js, organizer/content-search.js, lib/folder-access.js, lib/account-view-store.js,
+//             lib/chat-markdown.js, lib/export-state.js, lib/storage-keys.js
 // Notes: docs/notes/organizer/organizer-host.js.md
 
 // A chat of this login with no export file offers Download (cfHostMissingExport)
@@ -103,7 +104,7 @@ function cfHostOpenChat(chatId, title) {
 async function cfHostMissingExport(btn, chatId, title) {
   btn.disabled = true;
   btn.textContent = 'DOWNLOADING...';
-  if (await downloadSingleChat(chatId, title)) {
+  if ((await downloadSingleChat(chatId, title)).success) {
     btn.classList.remove('download-btn');
     btn.textContent = 'VIEW OFFLINE';
     btn.disabled = false;
@@ -123,6 +124,16 @@ async function cfHostIndexStep(after) {
   }
 }
 
+// One time slice of a search's check of export files for its parts, read by the background writer (lib/search-build.js):
+// { success, checked, matched, unread, firstError } or the folder request's failure
+async function cfHostCheckExports(names, parts) {
+  try {
+    return await chrome.runtime.sendMessage({ action: 'checkExports', names, parts });
+  } catch (e) {
+    return { success: false, error: e.message };
+  }
+}
+
 // The data folder is read through the background writer, the offscreen document
 async function cfHostReadExport(filename) {
   try {
@@ -134,14 +145,53 @@ async function cfHostReadExport(filename) {
   }
 }
 
-// The export view page reads the file itself, and a reload of that tab reads it again
-function cfHostOpenExport(filename, title) {
-  openExportView(filename, title);
+// The organizer has no path on disk for the data folder: its rows have no file link (standalone/library-host.js has one)
+const cfHostExportFileUrl = null;
+
+// Download on a search row of this login's chat with no export: { success } or { success: false, error }
+function cfHostExportChat(chatId, title) {
+  return downloadSingleChat(chatId, title);
 }
 
-// The settings page's Data folder section (lib/folder-tab.js)
-function cfHostOpenFolderAccess() {
-  chrome.runtime.sendMessage({ action: 'openFolderAccess' }).catch(e => console.log('[SEARCH] Settings page not opened:', e.message));
+// True when Claude Folders Helper answers and finds the data folder (lib/helper-host.js helperStatus)
+async function cfHostHelperReady() {
+  try {
+    const status = await chrome.runtime.sendMessage({ action: 'helperStatus' });
+    return !!(status && status.ready);
+  } catch (e) {
+    console.log('[ORGANIZER] The helper state was not read:', e.message);
+    return false;
+  }
+}
+
+// File Explorer at the chat's export, found by its file name, else by the chat's id prefix. Resolves to
+// { success } or { success: false, error }.
+async function cfHostRevealExport(chatId, filename) {
+  try {
+    const res = await chrome.runtime.sendMessage({ action: 'revealExport', filename: filename || null, prefix: exportIdPrefix(chatId) });
+    return res || { success: false, error: 'the background answered nothing' };
+  } catch (e) {
+    return { success: false, error: e.message };
+  }
+}
+
+// Runs in the click on the search's folder button. The browser's prompt appears in this tab, and with no stored
+// folder its folder picker (lib/folder-access.js). The search then runs again over the exports.
+async function cfHostOpenFolderAccess() {
+  try {
+    let result = await grantFolderAccess();
+    const picked = result.permission === 'none';
+    if (picked) {
+      result = await chooseDataFolder();
+      await recordFolderAnswer(result.permission);
+    }
+    if (!result.granted) return;
+    await announceFolderAccess(result.folderName);
+    markContentIndexStale();
+    if (contentSearchState) runContentSearch(contentSearchState.text);
+  } catch (e) {
+    if (e.name !== 'AbortError') console.log('[SEARCH] Folder access not allowed:', `${e.name}: ${e.message}`);
+  }
 }
 
 // A finished sync or import may have written exports

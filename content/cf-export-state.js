@@ -3,7 +3,8 @@
 // Globals: CF_EXPORT_VIEWS, cfExportStateRead, cfReplyWasRunning, cfExportKey, cfCurrentTurn, cfReadTurn,
 //          cfFindExportOnDisk, cfExportStatus, cfExportFileStatus, cfExportUpdateTip, cfApplyExportState,
 //          cfApplyKnownExportState, cfRefreshPageExportButton, cfOnExportRecorded, cfWatchExportFreshness
-// Depends on: lib/export-state.js, lib/chat-markdown.js (EXPORT_FORMAT), lib/cowork-api.js (fetchCoworkNewestTurn), lib/chat-exporter.js,
+// Depends on: lib/export-state.js (loadExportRecord, adoptExportRecords), lib/chat-markdown.js (EXPORT_FORMAT),
+//             lib/cowork-api.js (fetchCoworkNewestTurn), lib/chat-exporter.js,
 //             content/cf-routes.js, content/cf-chat.js (icons), content/cf-tooltip.js, content/cf-reveal.js
 //             (cfHelperReady), content/cf-composer.js (CF_COMPOSER), inject.css (.cf-state-show)
 // Notes: docs/notes/content/cf-export-state.js.md
@@ -45,12 +46,12 @@ function cfReadTurn(ref) {
   return cfCurrentTurn(ref).then(now => ({ now }), error => ({ error }));
 }
 
-// The export's file in chats/. readable is false when the data folder cannot be read now.
-// filename is the name in the export record, opened before the folder is listed.
+// The export's file in chats/. readable is false when the data folder cannot be read now. filename is the name in
+// the export record, opened before the folder is listed. format is the file's EXPORT_FORMAT read from its start.
 async function cfFindExportOnDisk(chatId, filename) {
   const res = await chrome.runtime.sendMessage({ action: 'findExport', chatId, filename: filename || null });
   if (!res || !res.success) return { readable: false };
-  return { readable: true, filename: res.filename || null, lastModified: res.lastModified || null };
+  return { readable: true, filename: res.filename || null, lastModified: res.lastModified || null, format: res.format === undefined ? null : res.format };
 }
 
 // state: 'export', 'show', 'current' or 'update'. Show in folder needs the helper; without it an
@@ -62,9 +63,10 @@ async function cfExportStatus(ref) {
   return status;
 }
 
-// 'export', 'show' or 'update' from the files and the conversation. A recorded export written in another
-// format than EXPORT_FORMAT is 'update' with reason 'format'. An export with a mark is up to date while the
-// mark is the same. An export without one is up to date while no message is newer than its file.
+// 'export', 'show' or 'update' from the files and the conversation. A file in another format than EXPORT_FORMAT is
+// 'update' with reason 'format': the file's own format when it was read, else the recorded one. A record of that
+// file in EXPORT_FORMAT with a mark is up to date while the mark is the same. Otherwise the export is up to date
+// while no message is newer than its file, and a file with no record of its own here is recorded with its time.
 async function cfExportFileStatus(ref) {
   const record = await loadExportRecord(ref.id);
   // A record means the turn is needed unless the file is missing. It is read during the folder check.
@@ -73,27 +75,30 @@ async function cfExportFileStatus(ref) {
   if (disk.readable && !disk.filename) return { state: 'export' };
   if (!record && !disk.filename) return { state: 'export' };
   const filename = disk.filename || (record && record.filename) || null;
-  // The name of a file found by listing the folder is stored. The next read opens that file directly.
-  if (disk.filename && !(record && record.filename)) {
-    rememberExportFile(ref.id, disk.filename).catch(e => console.log('[EXPORT] File name of', ref.id, 'not stored:', e.message));
-  }
-  if (record && record.filename && record.format !== EXPORT_FORMAT) return { state: 'update', reason: 'format', filename };
+  // The file's own format when it was read, else the format recorded with its name. A record of a time alone has none.
+  const format = disk.filename ? disk.format : (record && record.filename ? record.format : null);
+  if (filename && format !== EXPORT_FORMAT) return { state: 'update', reason: 'format', filename };
   const turn = await (turnRead || cfReadTurn(ref));
   if (turn.error) {
     console.log('[EXPORT] Current state of', ref.id, 'not read:', turn.error.message);
     return { state: 'show', filename };
   }
   const now = turn.now;
-  if (record && record.mark) return { state: now.mark && now.mark !== record.mark ? 'update' : 'show', filename };
+  const known = !!(record && record.filename === filename && record.format === EXPORT_FORMAT);
+  if (known && record.mark) return { state: now.mark && now.mark !== record.mark ? 'update' : 'show', filename };
   // A file found by a sync has the time of that sync in its record. The file's own time is checked first.
   const exportedAt = disk.lastModified || (record && record.exportedAt);
   const newer = !!(now.at && exportedAt && Date.parse(now.at) > Date.parse(exportedAt));
+  if (!newer && !known && disk.filename && disk.lastModified) {
+    adoptExportRecords([{ chatId: ref.id, filename, mark: now.mark, format, exportedAt: disk.lastModified }])
+      .catch(e => console.log('[EXPORT] Export file of', ref.id, 'not recorded:', e.message));
+  }
   return { state: newer ? 'update' : 'show', filename };
 }
 
 function cfExportUpdateTip(status) {
   const target = status.filename ? `replaces ${status.filename}` : 'replaces its file';
-  if (status.reason === 'format') return `This chat's export is in an older format, or its format is not recorded. Clicking Export Update exports it again with message timestamps and ${target} in the data folder.`;
+  if (status.reason === 'format') return `This chat's export file has no message timestamps. Clicking Export Update exports it again with message timestamps and ${target} in the data folder.`;
   return `This chat has messages that are not in its export. Clicking Export Update exports it again and ${target} in the data folder.`;
 }
 
@@ -142,10 +147,20 @@ async function cfRefreshPageExportButton(fresh) {
   if (btn && !btn.disabled) cfApplyExportState(btn, status);
 }
 
-// An export recorded in this tab for the conversation open here changes the button's state
-function cfOnExportRecorded(chatId) {
+// An export recorded in this tab for the conversation open here. Its file was just written with the conversation as
+// the export read it, and the button shows that file: Show in folder with the helper asked again, or Export without
+// the helper. The turn is not read again here. A session still running has newer turns by the end of its export, and
+// those are compared when the reply ends, the tab is shown again or the page loads.
+function cfOnExportRecorded(chatId, filename) {
   const ref = cfConversationRef();
-  if (ref && ref.kind !== 'share' && ref.id === chatId) cfRefreshPageExportButton(true);
+  if (!ref || ref.kind === 'share' || ref.id !== chatId) return;
+  const written = { key: cfExportKey(ref), status: null };
+  written.promise = cfHelperReady(true).then(ready => {
+    written.status = { state: ready ? 'show' : 'current', filename: filename || null };
+    return written.status;
+  });
+  cfExportStateRead = written;
+  cfRefreshPageExportButton();
 }
 
 // Called on every burst of page mutations. A reply that just ended made the chat longer.

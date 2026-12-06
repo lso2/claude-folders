@@ -15,7 +15,6 @@
   /* The second button of a pair: white text on gray */
   --light-bg: #535353;
   --light-hover: #868686;
-  --error-bg: #991b1b;
   /* The organizer's sidebar frame and footer (lib/page-frame.css), with rows tinted dark on the light page */
   --sidebar-bg: #ffffff;
   --sidebar-border: #e2e0d6;
@@ -36,7 +35,6 @@
     --text: #f5f4ef;
     --muted: #b7b5a9;
     --line: #3d3d3a;
-    --error-bg: #7f1d1d;
     /* The organizer's own sidebar, row and footer colors */
     --sidebar-bg: #242423;
     --sidebar-border: #40403c;
@@ -187,13 +185,6 @@ a.btn {
 
 .settings-result {
   margin: 12px 0 0;
-}
-
-.settings-result.error {
-  padding: 8px 12px;
-  border-radius: 6px;
-  background: var(--error-bg);
-  color: #ffffff;
 }
 
 .settings-table-wrap {

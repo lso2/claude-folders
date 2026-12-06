@@ -6,20 +6,19 @@
       <h2 class="settings-heading" id="helpWelcomeHeading">Welcome to Claude Folders</h2>
       <p class="settings-text">Claude Folders sorts your claude.ai chats into folders and saves each chat as a markdown file in a folder on your computer. The folders, the files and the settings are stored on your computer.</p>
       <p class="settings-text">The groups in Claude's sidebar appear as folders too, in the Claude groups category.</p>
-      <p class="settings-text">The setup has 3 steps: choosing the data folder, syncing the chats and organizing them into folders. Each step below has buttons that do it from here, and the chips above the sections jump to each one.</p>
+      <p class="settings-text">The setup has 3 steps: choosing the data folder, syncing the chats and organizing them into folders. The chips above the sections jump to each one.</p>
     </section>
 
     <section class="settings-card" aria-labelledby="helpFolderHeading">
       <h2 class="settings-heading" id="helpFolderHeading">Step 1: Choose the Data Folder</h2>
       <p class="help-status" id="helpFolderStatus">Checking the data folder...</p>
       <ol class="help-steps">
-        <li>Click <strong>Choose folder</strong> below and pick an empty folder, such as <code>Documents/Claude-Data</code>, or the data folder you used before.</li>
-        <li>Click <strong>Allow</strong> in Chrome's prompt. Saving works while a Claude Folders page is open.</li>
-        <li>After the next browser start, click <strong>Allow access</strong> here and choose <strong>Allow on every visit</strong> in Chrome's prompt. Saving then works with every Claude Folders page closed.</li>
+        <li>Click the Claude Folders button in Chrome's toolbar. Until the button is pinned, it is in the puzzle piece menu.</li>
+        <li>Click <strong>Choose data folder</strong> and pick an empty folder, such as <code>Documents/Claude-Data</code>, or the data folder you used before. Claude Folders pages are closed for the pick and opened again after the next step.</li>
+        <li>The Allow on every visit page opens. Click its <strong>Allow on every visit</strong> button, then choose <strong>Allow on every visit</strong> in Chrome's prompt. Chats are then saved to the folder with no Claude Folders page open and after every restart.</li>
       </ol>
       <div class="settings-actions">
-        <button type="button" class="btn" data-help-action="allow" hidden>Allow access</button>
-        <button type="button" class="btn" data-help-action="choose">Choose folder</button>
+        <button type="button" class="btn" data-help-action="allow" hidden>Allow on every visit</button>
       </div>
       <p class="settings-result" id="helpFolderResult" hidden></p>
     </section>
@@ -97,7 +96,7 @@
         <li>In the pane, clicking the pencil renames the group, clicking the trash can deletes it, and clicking a chat's <strong>×</strong> takes the chat out of the group. Clicking the pane's <strong>×</strong> or anywhere outside the pane closes the pane.</li>
         <li>Each group has a folder of the same name in the <strong>Claude groups</strong> category. A chat put in a group is placed in the group's folder, and taking it out of the group puts it back in its earlier folder.</li>
         <li>Moving a chat into or out of a group folder, renaming a group folder or deleting one changes the group in Claude.</li>
-        <li>Dragging a chat from Claude's sidebar or the Chats page onto a group, its pane or its list puts the chat in that group. Holding it on a closed group for 0.7 seconds lists the group's chats, and dropping it between 2 chats puts it there. Claude's sidebar shows the new place the next time claude.ai loads.</li>
+        <li>Dragging a chat from Claude's sidebar or the Chats page onto a group, its pane or its list puts the chat in that group. Holding it on a closed group for 0.7 seconds lists the group's chats, and dropping it between 2 chats puts it there. Claude's sidebar shows the chat in the group with no reload.</li>
         <li>Dropping a chat onto a folder or a folder's pane files it there.</li>
         <li><strong>Sync Claude groups with folders</strong> and <strong>Folders and Groups buttons in Claude's sidebar header</strong> are on the Settings tab, both checked after install.</li>
       </ul>
@@ -118,7 +117,7 @@
       <h2 class="settings-heading" id="helpOrganizerHeading">Organizer</h2>
       <ul class="help-steps">
         <li><strong>Top bar</strong>: Folders, Analytics, Sync, Organize, Export, Import, Settings and + New folder appear on every organizer page.</li>
-        <li><strong>Search box</strong>: typing 2 or more characters lists the matching chats under it, by title and by the text of their exports.</li>
+        <li><strong>Search box</strong>: typing lists the chats under it whose title or export text holds every part of the typed text, exactly as typed, punctuation included. Text in double quotes matches as one phrase.</li>
         <li><strong>All, Titles and Content</strong> pick the matches listed. <strong>Sort by</strong> orders them by best match, name, most recent message, oldest message or export date, with <strong>Asc</strong> or <strong>Desc</strong> beside it.</li>
         <li><strong>Account dropdown</strong>: picks the account whose folders and chats are shown.</li>
         <li><strong>List, Cards and Categories</strong>: List and Cards show every chat of the folders shown, with <strong>Sort by</strong>. Categories shows the folder cards by category. List is shown until another view is chosen.</li>
@@ -223,10 +222,10 @@
     <section class="settings-card" aria-labelledby="helpTroubleHeading">
       <h2 class="settings-heading" id="helpTroubleHeading">Troubleshooting</h2>
       <ul class="help-steps">
-        <li><strong>Access: not allowed</strong>: click <strong>Allow folder access</strong> in the notice, or <strong>Allow access</strong> in Step 1, then <strong>Allow on every visit</strong> when Chrome's prompt offers it.</li>
-        <li><strong>Data folder not read</strong>: click <strong>Choose folder</strong> in Step 1 and pick the same data folder again. Its exports and folders files stay as they are.</li>
+        <li><strong>Access: not allowed</strong>: click <strong>Allow on every visit</strong> in the settings page's Data folder section or in Step 1, then choose <strong>Allow on every visit</strong> in Chrome's prompt. After a prompt that ended with no access, the button is <strong>Allow access</strong>, and Chrome's prompt has Allow and Don't Allow only. Choose <strong>Allow</strong>, and the Allow on every visit page is opened next.</li>
+        <li><strong>Data folder not read</strong>: click <strong>Choose folder</strong> in the settings page's Data folder section and pick the same data folder again. Its exports and folders files stay as they are.</li>
         <li><strong>Sync does not start after the extension was reloaded</strong>: clicking <strong>Sync</strong> opens a new claude.ai tab when the open one has none of the extension's scripts, and the sync runs in the new tab.</li>
-        <li><strong>Folders are empty after adding the extension again</strong>: choose the same data folder on the Settings tab. Each account's folders are read back from its <code>data.&lt;account&gt;.json</code> file.</li>
+        <li><strong>Folders are empty after adding the extension again</strong>: choose the same data folder from the Claude Folders button in Chrome's toolbar. Each account's folders are read back from its <code>data.&lt;account&gt;.json</code> file.</li>
         <li><strong>Some chats did not produce a file</strong>: open the reason line in the sync result to list those chats as links, and open each one on claude.ai.</li>
       </ul>
       <div class="settings-actions">

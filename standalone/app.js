@@ -3,7 +3,8 @@
 // Globals: folders, categories, metadata, currentCategory, currentFolder, currentView, currentSort, searchTerm,
 //          currentTab, libraryLayout, LIBRARY_SIDEBAR_IDS, loadLibraryData, refreshView, renderLibrarySidebar, renderLibraryAccess
 // Depends on: data.js (claudeFoldersData), the organizer files copied beside this page by lib/data-file.js (folders.js, chats.js,
-//             chat-rows.js, chat-sort.js, home-views.js, analytics.js, content-index.js, content-search.js, view-controls.js),
+//             chat-rows.js, chat-sort.js, home-views.js, analytics.js, content-index.js, content-search.js (contentSearchState,
+//             runContentSearch), view-controls.js),
 //             accounts.js (viewFolders, loadOrganizerAccounts, buildViewFolders, renderAccountSelect), library-files.js,
 //             library-host.js, library-store.js, sidebar-layout.js, storage-keys.js (ORGANIZER_LAYOUT_KEY)
 // Notes: docs/notes/standalone/app.js.md
@@ -80,6 +81,8 @@ async function renderLibraryAccess() {
     await loadOrganizerAccounts();
     markContentIndexStale();
     refreshView();
+    // A search typed before the access was allowed runs again over the exports
+    if (contentSearchState) runContentSearch(contentSearchState.text);
     return;
   }
   if (state === 'unsupported') {
@@ -90,6 +93,8 @@ async function renderLibraryAccess() {
       ? 'Chat texts are read from the chats folder of this library. Choose the folder that holds this page to read them here.'
       : 'Chat texts are read from the chats folder of this library, and this visit needs your permission.';
     btn.textContent = state === 'none' ? 'Choose folder' : 'Allow reading';
+    // The search's Chats list has a button for the same request (organizer/content-controls.js)
+    document.getElementById('contentSearchAccess').textContent = btn.textContent;
     btn.hidden = false;
     btn.onclick = cfHostOpenFolderAccess;
   }

@@ -45,6 +45,7 @@ Every feature of Claude Folders, with screenshots. Installation and usage are in
 - A group's chats are listed in the order of Claude's sidebar
 - Clicking **+** creates a group: a Cowork group on a Cowork page, and a chats group on any other page
 - In the pane, clicking the pencil renames the group, clicking the trash can deletes it after a confirmation, and clicking a chat's **×** takes it out of the group. A deleted group's chats stay in Claude, ungrouped
+- Every change made in the panel and its pane shows in Claude's sidebar with no reload
 - Clicking the circular arrow reads the groups again
 - Clicking the pane's **×** or anywhere outside the pane, or pressing Escape, closes the pane
 
@@ -52,7 +53,7 @@ Every feature of Claude Folders, with screenshots. Installation and usage are in
 - **Sync Claude groups with folders** in the Claude groups section of the settings page is checked by default
 - Each group in Claude's sidebar has a folder of the same name in the **Claude groups** category
 - A chat put in a group in Claude is placed in the group's folder, and is put back in its earlier folder when taken out of the group
-- Moving a chat into or out of a group folder, renaming a group folder or deleting one changes the group in Claude the same way, through the next claude.ai tab in view
+- Moving a chat into or out of a group folder, renaming a group folder or deleting one changes the group in Claude the same way, through the next claude.ai tab in view, whose sidebar shows the change with no reload
 - Deleting a group in Claude turns its folder into an ordinary folder with its chats
 - **Organize with Claude** does not move the chats of group folders
 - After unchecking the setting, the group folders are unchanged, and edits in Claude's groups and in the folders are separate
@@ -65,7 +66,7 @@ Every feature of Claude Folders, with screenshots. Installation and usage are in
 - Dragging a chat from Claude's sidebar or the Chats page onto a group of the Groups panel, its expanded list or its open pane puts it in that group
 - Releasing a drag anywhere leaves the open panel and pane open
 - Holding a dragged chat on a closed group of the Groups panel for 0.7 seconds lists the group's chats
-- Dropping a chat between 2 chats of a group's list or pane puts it at that place, shown by a gap during the drag. That order is saved in Claude's groups and shown in the Groups panel. Claude's sidebar shows it the next time claude.ai loads
+- Dropping a chat between 2 chats of a group's list or pane puts it at that place, shown by a gap during the drag. That order is saved in Claude's groups, and Claude's sidebar shows the chat in the group with no reload
 - Dragging a chat of a group's list to another place in that list moves it there
 - The image of a chat dragged from Claude's sidebar is drawn above the panels
 - Dragging a chat from the Chats page onto a group's section in Claude's sidebar puts it in that group, and dragging one onto **Ungrouped** takes it out of its group. Dropping on **Pinned** does nothing
@@ -73,27 +74,37 @@ Every feature of Claude Folders, with screenshots. Installation and usage are in
 - On the Chats page, the open Folders or Groups panel and its pane move the chat list to their right
 
 ### Content Search
-- Typing 2 or more characters in the organizer's search box lists the chats whose title has the typed text or whose export in `chats/` has every typed word
+- Typing in the organizer's search box lists the chats whose title or export in `chats/` holds every part of the typed text. A part is the text between spaces, matched exactly where it appears, punctuation included: `6.0.0` finds `^16.0.0`, and `website-v6` finds `website-v6` only
+- Text in double quotes is one part with its spaces, and matches where its words are next to each other with any spaces or line breaks between them, as in `"flutter pub get"`
+- Letter case is ignored, and curly quotes and long dashes match the straight quotes and hyphen typed on a keyboard
 - Title matches are listed before export matches, newest first in each, 50 at a time
-- A chat matched by its export shows an excerpt with the match marked. Clicking **View export** opens the export in a new tab
+- Each chat shows its folder, its **First message** and **Last message** dates, and its account while the account dropdown shows more than one account
+- A chat with an export shows an excerpt of the message holding the match, as plain text with the speaker named (Human or Claude). The export's header is left out, and a chat matched by its title only shows the opening of its first message. Every match in the excerpt is highlighted. JSON values in an export are shown with their escape codes read, and Windows paths as written
+- Clicking a chat's title or **View export** opens its export in a new tab, from the first drawing of the list. The export's page names its file in `chats/`
+- **Show in folder** opens File Explorer at the chat's export while Claude Folders Helper finds the data folder, on the chat list and on the export's page
+- **View chat** is on every listed chat and opens it on claude.ai. Another account's chat opens in a browser signed in to that account, named on the row
+- A chat of the account signed in with no export has **Download**, which exports it to `chats/`. The row then shows **View export**
+- In the offline library, **Open .md file** opens the export file itself
 - The folder grid also shows the folders holding the listed chats
 - On the first search, the words of every export are indexed in the browser, with the progress in the search status. Later searches index only new and changed exports
+- A search with quoted text that has spaces reads the exports holding its words, with the count in the status
 - **All**, **Titles** and **Content** at the top right of the chat list choose the chats listed: every match, title matches or export matches. **All** is chosen when the page opens
 - The caret right of them collapses and expands the chat list
 - A bar under the heading shows the search's progress while the exports are read, with the count of files in the status
-- **Sort by** orders the chat list: **Best match** (title matches first, then the newest), **Name**, **Most recent message**, **Oldest message** or **Export date**. The button beside it switches between **Asc** and **Desc**. Chats with no value for the sort are listed last
-- **Oldest message** needs the time each chat started. The first sync after 1.6.0 reads the whole conversation list once to record it for chats stored earlier
+- **Sort by** orders the chat list: **Best match** (title matches first, then the newest), **Name**, **Last message**, **First message** or **Export date**. The button beside it switches between **Asc** and **Desc**. Chats with no value for the sort are listed last
+- The date the list is sorted on is bold on each chat, with its time. A chat with no date for it says "not recorded"
+- **First message** needs the time each chat started. The first sync after 1.6.0 reads the whole conversation list once to record it for chats stored earlier
 - The account dropdown limits the listed chats to the accounts it shows. The search reads every account's exports
-- The title of another account's chat opens its export in a new tab. With no export, the title is plain text
+- Another account's chat with no export has **View chat** only. Its export needs that account signed in on claude.ai
 
 ### Organizer Views
 
 ![The organizer's Cards view](screens/organizer-cards.png)
 
 - **Categories**, **Cards** and **List** above the home page choose its view. **Categories** is shown until another view is chosen
-- **List** and **Cards** show every chat of the folders the account dropdown shows, with each chat's folder, 100 at a time with **Show more**. The search box narrows them by chat title or folder name
+- **List** and **Cards** show every chat of the folders the account dropdown shows, with each chat's folder, 100 at a time with **Show more**. The search box narrows them to the chats whose title or folder name holds every part of the search text
 - **Categories** shows the category pills, the category filter and the folder cards
-- **Sort by** orders the chats of **List**, **Cards** and a folder's page: **Name**, **Most recent message**, **Oldest message** or **Export date**, with **Asc** and **Desc**
+- **Sort by** orders the chats of **List**, **Cards** and a folder's page: **Name**, **Last message**, **First message** or **Export date**, with **Asc** and **Desc**
 - A folder's page has the same search bar as the home, searching that folder's chats
 - **View offline** appears on every chat whose export is in the data folder's `chats` folder, another account's chats included
 
@@ -188,7 +199,7 @@ Claude sorts your chat titles into categories and folders. The request is automa
 
 ![The popup](screens/popup.png)
 
-- The half ring between the Folders title and the Organizer button in the popup is orange while chats are waiting: new chats, chats with a newer message than their export, or exports in an older or unrecorded format. It has the other icons' color when nothing is waiting
+- The half ring between the Folders title and the Organizer button in the popup is orange while chats are waiting: new chats, chats with a newer message than their export, Cowork and Claude Code sessions with activity after their export, or exports in an older or unrecorded format. It has the other icons' color when nothing is waiting
 - Clicking it while orange starts a sync. Clicking it with nothing waiting opens **Everything is up to date** with **Force resync**, which reads the whole conversation list and writes every export again over the same files
 
 ### Sync Progress Bar
@@ -196,6 +207,15 @@ Claude sorts your chat titles into categories and folders. The request is automa
 - A paused sync shows **Resume** and **Stop**. After **Stop**, the bar shows the counts so far with **Start** for a new sync
 - Clicking **×** hides the bar. The sync is still running, and the popup and the organizer show its progress
 - The sync runs in its claude.ai tab. Closing or reloading the tab ends it, and the next sync exports the chats not yet exported
+
+### Data Folder Setup
+
+- After install, the popup opens on its setup screen. **Choose data folder** opens the folder picker in the popup, as step 1 of 2
+- The Claude Folders pages are closed for the pick and opened again after step 2
+- Step 2 is the Allow on every visit page. Its button shows Chrome's prompt, and with **Allow on every visit** chosen there, chats are saved with every Claude Folders page closed and after every restart
+- While the data folder's access has ended, the popup shows a notice. Its button shows Chrome's prompt on the Allow on every visit page, with no click on that page
+- After **Don't allow**, Chrome's next prompt has **Allow** and **Don't Allow** only, also after a restart, and the buttons are **Allow access**. After its **Allow**, the Claude Folders pages are closed and the Allow on every visit page is opened again
+- An update of the extension opens the Allow on every visit page when the data folder's access has ended
 
 ### Settings Page
 
@@ -212,7 +232,7 @@ Claude sorts your chat titles into categories and folders. The request is automa
 - **Help**: the setup steps and the main features, with dark screenshots, buttons that do each step from the page, and a line under each setup step showing whether it is done
 - The **Settings** tab starts with **Data folder**, then **Claude groups**, **Automatic sync**, **Button color** and **Claude Folders Helper**
 - **Button color**: the color of the orange buttons on claude.ai and in the popup, chosen from six preset circles (the default orange first) or the **Custom color** square on the line under them, with a sample button and **Reset**. Every other orange of the extension is a CSS relative color of the chosen one, with the OKLCH lightness offset it has from the default orange and the chosen color's hue (`lib/color-variants.css`). **Apply to the organizer**, unchecked until checked, lets the organizer and its chat view follow the color too. Hovering a button shows a lighter shade of the chosen color, and open claude.ai tabs and popups change as soon as it is saved
-- **Data folder**: the folder and whether the folder writer can save into it, with the buttons that state needs. **Choose folder** is the main button without a folder or with a folder Chrome did not answer for, **Allow access** appears for a folder without access, and **Choose another folder** appears with a chosen folder. The popup's folder buttons and the claude.ai folder notices open this section
+- **Data folder**: the folder and whether the folder writer can save into it, with the buttons that state needs. Without a folder, the section names the popup's 2 setup steps. **Choose folder** is the main button for a folder Chrome did not answer for, **Allow on every visit** appears for a folder without access (**Allow access** after a Don't allow in Chrome's prompt), and **Choose another folder** appears with a chosen folder. After a pick there, the Allow on every visit page opens. The claude.ai folder notices open this section
 - **Claude groups**: **Sync Claude groups with folders**, checked by default
 - **Accounts**: each account with its chats, folders and organizations, and every account data file in the data folder
 - **Folders panel**: whether a login opens on its own folders or on all accounts
@@ -225,9 +245,10 @@ Claude sorts your chat titles into categories and folders. The request is automa
 ![The organizer with the chosen button color applied](screens/organizer-color.png)
 
 ### Saved Files and Show in Folder
-- After a single export, the Saved notice stays open until its **×** is clicked
+- After a single export, the Saved notice closes after 6 seconds, or with its **×**. It stays open while the pointer is over it
 - An exported chat, Cowork session or Claude Code session with messages newer than its export, or with an export that has no message timestamps, shows **Export Update**, which writes over the same file, and hovering over it explains this
 - Every sync exports the stored chats, Cowork sessions and Claude Code sessions missing from the data folder, and writes the outdated exports again over their files
+- An export file written in another browser, or with no record in this one, counts as current when it has message timestamps and was written after the chat's last activity
 - Chrome extensions cannot open File Explorer. On Windows, the Claude Folders Helper does it. Its setup is a separate download on the [GitHub releases page](https://github.com/lso2/claude-folders/releases). With the helper installed, the file name in the Saved notice is underlined and an exported, current chat shows **Show in folder**. Clicking either opens File Explorer with the file selected
 - Without the helper, the Saved notice shows the file name as plain text, and an exported, current chat shows **Export**, which writes over the same file
 
@@ -248,7 +269,7 @@ Claude sorts your chat titles into categories and folders. The request is automa
 
 ### Passive Chat Monitor
 - Automatically detects new conversations, Cowork sessions and Claude Code sessions in the sidebar
-- Shows a sync bar as soon as a new chat is available, with **Sync Now** and, when the data folder cannot be saved into, the reason with **Choose data folder** or **Allow folder access**
+- Shows a sync bar as soon as a new chat is available, with **Sync Now** and, when the data folder cannot be saved into, the reason
 - The sync bar is hidden while automatic sync is on, until **Hide the new chats notice on claude.ai while automatic sync is on** is unchecked
 - One-click sync to import all new chats
 - Importing skips chats already in folders

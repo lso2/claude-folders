@@ -7,6 +7,7 @@
 .claude-folders-btn {
   display: inline-flex;
   align-items: center;
+  flex-shrink: 0;
   gap: 6px;
   padding: 6px 12px;
   margin-left: 12px;
@@ -15,6 +16,7 @@
   border-radius: 6px;
   color: #e8e6e3;
   font-size: 13px;
+  white-space: nowrap;
   cursor: pointer;
   transition: all 0.15s;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
@@ -723,12 +725,6 @@ body:has(#claude-folders-sync-notification) .cf-folder-pane-list {
   opacity: 1;
 }
 
-.claude-folders-notification.error {
-  border-color: #7f1d1d;
-  background: #7f1d1d;
-  color: #ffffff;
-}
-
 /* Scrollbar */
 .claude-folders-panel::-webkit-scrollbar,
 .claude-groups-panel::-webkit-scrollbar,
@@ -1145,11 +1141,6 @@ body:has(#claude-folders-sync-notification) .cf-folder-pane-list {
 .cf-import-plan .cf-import-count {
   font-size: 14px;
   font-weight: 600;
-  color: #ffffff;
-}
-
-.cf-import-plan.cf-import-error {
-  background: #7f1d1d;
   color: #ffffff;
 }
 

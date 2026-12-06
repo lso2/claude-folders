@@ -214,13 +214,12 @@ function showSyncNotification(count) {
     <span><span class="sync-count">${count}</span> <span class="sync-noun">${count === 1 ? 'new chat detected' : 'new chats detected'}</span></span>
     <span class="sync-access" hidden></span>
     <button class="sync-btn">Sync Now</button>
-    <button class="sync-btn sync-access-btn" hidden></button>
     <button class="dismiss-btn">×</button>
   `;
 
   document.body.appendChild(syncNotificationEl);
 
-  syncNotificationEl.querySelector('.sync-btn:not(.sync-access-btn)').addEventListener('click', cfSyncBarClick);
+  syncNotificationEl.querySelector('.sync-btn').addEventListener('click', cfSyncBarClick);
 
   syncNotificationEl.querySelector('.dismiss-btn').addEventListener('click', () => {
     hideSyncNotification();
@@ -228,27 +227,18 @@ function showSyncNotification(count) {
   cfRefreshSyncBar();
 }
 
-// Sync Now is always on the bar. A folder without access adds the reason and the button that opens the
-// settings page; Sync Now then stops at the same check and shows that notice.
+// Sync Now is always on the bar. A folder without access adds the reason, and Sync Now then stops at the same check.
 async function cfRefreshSyncBar() {
   if (!syncNotificationEl) return;
   const access = await cfCheckWriteAccess();
   if (!syncNotificationEl) return;
   const note = syncNotificationEl.querySelector('.sync-access');
-  const accessBtn = syncNotificationEl.querySelector('.sync-access-btn');
   if (access.ok) {
     note.hidden = true;
-    accessBtn.hidden = true;
     return;
   }
-  const action = cfIsFolderRefusal(access)
-    ? cfFolderAccessAction(access)
-    : { message: 'Folder access not read: ' + access.error, label: null };
-  note.textContent = action.message;
+  note.textContent = cfIsFolderRefusal(access) ? cfFolderAccessMessage(access) : 'Folder access not read: ' + access.error;
   note.hidden = false;
-  accessBtn.textContent = action.label || '';
-  accessBtn.hidden = !action.label;
-  accessBtn.onclick = action.label ? () => action.run() : null;
 }
 
 function cfSyncBarClick() {

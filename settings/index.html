@@ -4,8 +4,7 @@
      account view, automatic sync, the Claude Folders Helper, the running version and clearing a login's folders.
      Import/Export: the settings file, the folder lists for Claude and importing another account's chats. Help.
      About: what the extension is, its attribution, links and version.
-     Opened from the extension's options, the popup, the Folders panel and the organizer, on Help after install,
-     and at #folder, the Data folder section, from every Allow folder access button (lib/folder-tab.js).
+     Opened from the extension's options, the popup, the Folders panel and the organizer, and on Help after install.
      Notes: docs/notes/settings/index.html.md -->
 <html lang="en">
 <head>
@@ -84,8 +83,11 @@
     <section class="settings-card" aria-labelledby="folderHeading">
       <h2 class="settings-heading" id="folderHeading">Data folder</h2>
       <p class="settings-text" id="folderStatus">Checking the data folder...</p>
+      <p class="settings-text" id="folderEveryVisit" hidden>Chrome's access to the folder ended. Click Allow on every visit, then choose Allow on every visit in Chrome's prompt. Chats are then saved to the folder after every restart.</p>
+      <p class="settings-text" id="folderDeclined" hidden>Chrome's access to the folder ended. Chrome's prompt has Allow and Don't Allow only after an earlier prompt ended with no access. Click Allow access and choose Allow. The Claude Folders pages are then closed, and the Allow on every visit page is opened.</p>
+      <p class="settings-text" id="folderSetup" hidden>Choose the data folder from the Claude Folders button in Chrome's toolbar. Until the button is pinned, it is in the puzzle piece menu. Its Choose data folder button is step 1, and the Allow on every visit page is step 2. Claude Folders pages are closed for the pick and opened again after step 2.</p>
       <div class="settings-actions">
-        <button class="btn" id="folderAllow" hidden>Allow access</button>
+        <button class="btn" id="folderAllow" hidden>Allow on every visit</button>
         <button class="btn btn-light" id="folderChoose" hidden>Choose folder</button>
         <button class="btn" id="folderFlag" hidden>Open flag</button>
       </div>

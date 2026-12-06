@@ -1,7 +1,8 @@
 // content/cf-url-watch.js
 // Watches Claude's single-page navigation and puts the injected rows and buttons back after re-renders.
 // Globals: observeUrlChanges
-// Depends on: content/cf-routes.js, content/cf-data.js, content/cf-chat.js, content/cf-sidebar.js, content/cf-panel.js,
+// Depends on: content/cf-routes.js, content/cf-data.js, content/cf-chat.js (injectChatButton, cfChatButtonsMisplaced),
+//             content/cf-sidebar.js, content/cf-panel.js,
 //             content/cf-groups-panel.js, content/cf-project-import.js, content/cf-export-state.js, content/cf-push.js,
 //             content/cf-header-buttons.js
 // Notes: docs/notes/content/cf-url-watch.js.md
@@ -37,10 +38,9 @@ function observeUrlChanges() {
         sidebarInjected = false;
         injectSidebar();
       }
-      // React drops the chat buttons when the header re-renders on the same URL
-      if (cfOnConversationPage() && !document.querySelector('.claude-folders-btn')) {
-        injectChatButton();
-      }
+      // React drops the chat buttons when the header re-renders on the same URL, and a session's title row can
+      // mount after the first placement. Buttons missing or outside their element are placed again.
+      if (cfChatButtonsMisplaced()) injectChatButton();
       cfCheckProjectImport();
       cfWatchExportFreshness();
     });

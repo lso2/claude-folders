@@ -31,7 +31,7 @@ Claude Folders transforms Claude.ai's flat conversation list into an organized f
 - **Folder Organization**: Create folders, assign categories, organize hundreds of chats
 - **Groups Integration**: Open the Groups panel to drag and drop into the panel with full Claude integration
 - **Organize in One Click**: Chat titles are sent to Claude and step 2 runs automatically
-- **Content Search**: The organizer's search matches both the titles and text of exported chats
+- **Content Search**: The organizer's search matches the text typed exactly in chat titles and exported chats, with quoted phrases
 - **Markdown Export**: Automatically export conversations to `.md` files with full content
 - **Offline Viewing**: Read your exported conversations without internet access
 - **Automatic Sync**: A sync is run in an open claude.ai tab every hour by default, at an interval of 15 minutes to 4 hours set on the settings page
@@ -141,10 +141,9 @@ Or download and extract the ZIP file.
 
 ### Step 3: Choose the Data Folder
 
-1. After install the settings page opens on its Help tab. Click **Choose folder** in Step 1, then choose or create a folder on your computer (e.g., `Documents/Claude-Data`)
-2. Click **Allow** in Chrome's prompt. Saving works while a Claude Folders page is open
-3. After the next browser start, click **Allow access** in Step 1 or in the Data folder section of the Settings tab, and choose **Allow on every visit** in Chrome's prompt. Saving then works with every Claude Folders page closed
-4. The extension icon's **Choose data folder** and **Allow folder access** buttons open the same section
+1. After install the extension icon's popup opens on its setup screen. Click **Choose data folder**, then choose or create a folder on your computer (e.g., `Documents/Claude-Data`). When Chrome does not open the popup, the settings page opens on its Help tab, and Step 1 there names the popup. Until the icon is pinned, it is in the puzzle piece menu
+2. The Allow on every visit page opens. Click its **Allow on every visit** button, then choose **Allow on every visit** in Chrome's prompt
+3. Saving then works through browser restarts with every Claude Folders page closed
 
 ### Step 4: Import Your Chats
 
@@ -216,6 +215,7 @@ Or download and extract the ZIP file.
 ![A chat dragged between 2 chats of a group](screens/groups-drag.png)
 
 - Holding a chat over a closed group opens the group, and dropping the chat between 2 chats places it there
+- Every change made in the Groups panel shows in Claude's sidebar with no reload
 - Each Claude group has a folder of the same name in the **Claude groups** category. Changing one changes the other while **Sync Claude groups with folders** is checked on the settings page
 
 ### Toolbar Popup
@@ -251,7 +251,7 @@ Or download and extract the ZIP file.
 - An orange bar appears on claude.ai once a new chat is detected in Claude's sidebar
 - While automatic sync is on, the bar is hidden unless **Hide the new chats notice on claude.ai while automatic sync is on** is unchecked
 - Click **Sync Now** to import
-- Syncing needs a writable data folder. Without one the bar shows the folder state with **Choose data folder** or **Allow folder access**, which open the Data folder section of the settings page
+- Syncing needs a writable data folder. Without one the bar shows the folder state
 
 **Manual:**
 - Click **Sync** in the popup or the organizer, or **Sync Now** on the sync bar
@@ -434,9 +434,11 @@ Claude's response here...
 - After the extension is removed and added again, choose the same data folder. Each login's folders are read back from its `data.<account>.json`
 
 ### Folder access on every visit
-- The data folder is chosen and its access allowed in the Data folder section of the settings page. The popup's folder buttons and the claude.ai folder notices open that section
-- Chrome offers **Allow on every visit** only when it asks again in a later browser session. After a browser restart, click **Allow access** once and choose it
-- After **Allow on every visit**, the access stays through browser restarts
+- The data folder is chosen with **Choose data folder** in the popup or **Choose another folder** in the Data folder section of the settings page
+- Chrome offers **Allow on every visit** only after the access from the pick has ended. After a pick, the Claude Folders pages are closed to end it, and the Allow on every visit page is opened. Its button shows Chrome's prompt
+- After **Allow on every visit**, saving works through browser restarts with every Claude Folders page closed. An update of the extension checks this, and the Allow on every visit page is opened when it is missing
+- While the access has ended, the popup shows a notice whose button shows Chrome's prompt on the Allow on every visit page
+- After **Don't allow**, Chrome's next prompt has **Allow** and **Don't Allow** only, also after a restart, and the button is **Allow access**. After its **Allow**, the Claude Folders pages are closed and the Allow on every visit page is opened again
 
 ### The data folder was not read
 - The Data folder section shows the step Chrome gave no answer for, with **Choose folder** as its main button
@@ -448,8 +450,8 @@ Claude's response here...
 
 ### Export says folder access is needed
 - Exports are saved while a Claude Folders page is open with access allowed, and with every page closed once access is allowed on every visit
-- Without access, an export stops and its notice shows **Allow folder access**, which opens the Data folder section of the settings page. Clicking **Export** again saves the chat once access is allowed
-- While the folder writer cannot save, the popup shows a banner with **Allow folder access**, and the settings page shows the same state
+- Without access, an export stops and its notice shows the data folder's state. Clicking **Export** again saves the chat once access is allowed
+- While the folder writer cannot save, the Data folder section of the settings page shows the state with **Allow on every visit**
 
 ### Brave: no data folder can be selected
 - In Brave the File System Access API is off by default, and `window.showDirectoryPicker` is missing ([Brave's list of disabled features](https://support.brave.app/hc/en-us/articles/36223805247245-What-does-brave-remove-from-the-Chromium-engine))
