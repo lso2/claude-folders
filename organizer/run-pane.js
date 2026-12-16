@@ -21,13 +21,11 @@ function renderOrganizerRun(state, startingText) {
   list.innerHTML = '';
   organizerRunDone = !!(state && state.done);
   if (!state) {
-    pane.classList.remove('error');
     title.textContent = 'Sync';
     text.textContent = startingText;
     return;
   }
   const kind = { export: 'Export', import: 'Import' }[state.run] || 'Sync';
-  pane.classList.toggle('error', !!state.error);
   if (!state.done) {
     title.textContent = `${kind} running in the claude.ai tab`;
     text.textContent = state.text;
@@ -35,7 +33,7 @@ function renderOrganizerRun(state, startingText) {
   }
   title.textContent = state.error ? `${kind} did not finish` : `${kind} finished`;
   text.textContent = state.error || '';
-  cfRenderRunLines(list, state.lines, state.failures);
+  cfRenderRunLines(list, state.lines, state.failures, state.sublines);
 }
 
 chrome.storage.onChanged.addListener((changes, area) => {

@@ -1,6 +1,6 @@
 // content/cf-reveal.js
 // Opens File Explorer at an exported file through the Claude Folders Helper, when the helper is installed.
-// Globals: cfHelperReadyRead, cfHelperReady, cfRevealExport, cfNotifySaved
+// Globals: cfHelperReadyRead, CF_SAVED_NOTICE_MS, cfHelperReady, cfRevealExport, cfNotifySaved
 // Depends on: lib/chat-markdown.js (exportIdPrefix), content/cf-notify.js,
 //             content/cf-export-state.js (cfRefreshPageExportButton)
 // Notes: docs/notes/content/cf-reveal.js.md
@@ -9,8 +9,9 @@
 let cfHelperReadyRead = null;
 
 // True when the helper answers and finds the data folder. Without it, no file name link and no Show in folder.
-function cfHelperReady() {
-  if (!cfHelperReadyRead) {
+// fresh asks again, for an export just written (content/cf-export-state.js cfOnExportRecorded).
+function cfHelperReady(fresh) {
+  if (fresh || !cfHelperReadyRead) {
     cfHelperReadyRead = chrome.runtime.sendMessage({ action: 'helperStatus' })
       .then(status => !!(status && status.ready === true))
       .catch(() => false);
@@ -41,11 +42,12 @@ async function cfRevealExport(chatId, filename) {
   return false;
 }
 
-// The Saved notice stays until its × is clicked. With the helper ready, the file name opens its folder.
+// The Saved notice is removed after CF_SAVED_NOTICE_MS, or by its ×. With the helper ready, the file name opens its folder.
+const CF_SAVED_NOTICE_MS = 6000;
+
 async function cfNotifySaved(filename, chatId) {
-  if (await cfHelperReady()) {
-    cfNotifyLink('saved', 'Saved: ', filename, 'Show this file in its folder', () => cfRevealExport(chatId, filename));
-  } else {
-    cfNotifyAction('saved', 'Saved: ' + filename, []);
-  }
+  const note = (await cfHelperReady())
+    ? cfNotifyLink('saved', 'Saved: ', filename, 'Show this file in its folder', () => cfRevealExport(chatId, filename))
+    : cfNotifyAction('saved', 'Saved: ' + filename, []);
+  cfNoticeTimeout(note, CF_SAVED_NOTICE_MS);
 }

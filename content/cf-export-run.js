@@ -1,54 +1,12 @@
 // content/cf-export-run.js
 // Exports a list of stored chats to the data folder for folder, popup and sync exports.
-// Globals: cfLoadExportedFiles, cfExportIsOutdated, cfOutdatedTarget, cfOrgIdFor, cfReadableOrgIds,
-//          cfReleaseForeignChats, cfExportChatList, cfDescribeExportOutcome, cfRunExportWithModal, handleFolderExport
-// Depends on: lib/chat-markdown.js (exportIdPrefix, exportPrefixOfFilename, EXPORT_FORMAT),
-//             lib/export-state.js (loadExportRecords), lib/chat-exporter.js,
-//             content/cf-disk.js, content/cf-export-records.js, content/cf-notify.js,
-//             content/cf-run-state.js (cfRunStart, cfRunProgress, cfRunFinish), inject.css
+// Globals: cfReadableOrgIds, cfReleaseForeignChats, cfExportChatList, cfDescribeExportOutcome, cfRunExportWithModal,
+//          handleFolderExport
+// Depends on: lib/chat-markdown.js (exportIdPrefix, EXPORT_FORMAT), lib/cowork-api.js (isCoworkSessionId),
+//             lib/export-state.js (loadExportRecords, recordExportChecks, adoptExportRecords),
+//             lib/chat-exporter.js, content/cf-export-check.js, content/cf-disk.js, content/cf-export-records.js,
+//             content/cf-notify.js, content/cf-run-state.js (cfRunStart, cfRunProgress, cfRunFinish), inject.css
 // Notes: docs/notes/content/cf-export-run.js.md
-
-// The export file names in chats/ by lowercased id prefix. The prefix is unchanged when a chat is renamed.
-async function cfLoadExportedFiles() {
-  const byPrefix = new Map();
-  try {
-    const response = await chrome.runtime.sendMessage({ action: 'listExports' });
-    (response?.files || []).forEach(name => {
-      const prefix = exportPrefixOfFilename(name);
-      if (!prefix) return;
-      if (!byPrefix.has(prefix)) byPrefix.set(prefix, []);
-      byPrefix.get(prefix).push(name);
-    });
-    console.log('[EXPORT] Found', byPrefix.size, 'chats already exported to disk');
-  } catch (e) {
-    console.log('[EXPORT] Could not list exports:', e.message);
-  }
-  return byPrefix;
-}
-
-// An export on disk is outdated when its record has no format or another format than EXPORT_FORMAT,
-// or when the chat's updatedAt is later than the fetched source revision. Legacy records refresh once.
-function cfExportIsOutdated(chat, record) {
-  if (!record || record.format !== EXPORT_FORMAT) return true;
-  const changed = Date.parse((chat && chat.updatedAt) || '');
-  const exported = Date.parse(record.sourceUpdatedAt || '');
-  return !Number.isFinite(changed) || !Number.isFinite(exported) || changed > exported;
-}
-
-// A prefix is only a candidate index. The writer checks the full ID in the source header.
-async function cfOutdatedTarget(record, names, chatId) {
-  const response = await chrome.runtime.sendMessage({ action: 'findExport', chatId,
-    filename: record && record.filename && names.includes(record.filename) ? record.filename : null });
-  if (!response || !response.success) throw new Error((response && response.error) || 'Export identity could not be checked');
-  return response.filename || null;
-}
-
-// Records sent by the popup and organizer carry no organization. The stored record supplies it.
-function cfOrgIdFor(chat) {
-  if (chat && chat.orgId) return chat.orgId;
-  const stored = allChats.find(c => c.id === (chat && chat.id));
-  return (stored && stored.orgId) || null;
-}
 
 // The organizations this login can read. Null turns the organization filter off.
 async function cfReadableOrgIds() {
@@ -78,14 +36,18 @@ async function cfReleaseForeignChats(ids) {
 // Write access is checked before the first fetch. Chats current on disk, recorded as
 // missing, or stored with an organization this login cannot read are counted before
 // any export, and progress covers only the chats being exported. An outdated export on
-// disk is exported again over its file and counted as updated. A permission error
-// during the run stops it, leaving the remaining chats for the next run.
+// disk is exported again over its file and counted as updated. A file with no record in
+// this browser is refreshed unless its fetched source revision proves it current. A permission error during the run stops it, leaving
+// the remaining chats for the next run.
 // opts.rewriteAll: every export on disk is written again over its file, current or not (the popup's forced resync).
-// opts.waitIfPaused: awaited before each chat, the sync's Pause (content/cf-sync-control.js).
+// opts.waitIfPaused: awaited before each Cowork turn check and each chat, the sync's Pause (content/cf-sync-control.js).
+// onCheck(text, chat): each step of the check, with the Cowork session being read for its newest turn, or null.
 // onProgress(done, total, chat, detail, updating): detail is the event count while a Cowork session reads.
 // updating is true when the chat's export is on disk and outdated, and its file is written again.
 async function cfExportChatList(chats, options) {
   const opts = options || {};
+  const onCheck = opts.onCheck || (() => {});
+  const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
   const outcome = {
     total: chats.length, exported: 0, updated: 0, skipped: 0, empty: 0, unavailable: 0, knownMissing: 0, otherOrgs: 0,
     failed: 0, released: 0, releasedTo: [], reasons: new Map(), aborted: null, access: null, cancelled: false, files: [], failures: []
@@ -108,33 +70,45 @@ async function cfExportChatList(chats, options) {
   const access = await cfCheckWriteAccess();
   if (!access.ok) {
     outcome.aborted = access.error;
-    if (access.code === 'no-folder' || access.code === 'permission') {
-      outcome.access = { code: access.code, folderName: access.folderName, permission: access.permission };
-      cfPromptFolderAccess(access.code, access.folderName, access.permission);
+    if (cfIsFolderRefusal(access)) {
+      outcome.access = { code: access.code, folderName: access.folderName, permission: access.permission, error: access.error };
+      cfPromptFolderAccess(access);
     }
     return outcome;
   }
 
-  if (opts.onCheck) opts.onCheck(chats.length);
-  const onDiskFiles = opts.skipExisting === false ? new Map() : await cfLoadExportedFiles();
+  onCheck('Reading the file names in the chats folder...', null);
+  const listing = opts.skipExisting === false ? { byPrefix: new Map(), files: 0, error: null } : await cfLoadExportedFiles();
+  // A run without the file names writes every export on disk again as a new file
+  if (listing.error) {
+    outcome.aborted = 'the chats folder was not listed: ' + listing.error;
+    return outcome;
+  }
+  const onDiskFiles = listing.byPrefix;
+  onCheck(`Checking ${plural(chats.length, 'chat')} against ${plural(listing.files, 'file')} on disk...`, null);
   const records = await loadExportRecords();
   if (opts.listedIds) await cfClearUnavailableChats(Array.from(opts.listedIds));
   const unavailable = await cfLoadUnavailableChats();
+  if (!opts.readableOrgIds) onCheck('Reading the organizations this login can read...', null);
   const readable = opts.readableOrgIds || await cfReadableOrgIds();
 
   // Chats this login cannot read: recorded as missing, stored with an organization it has no access to,
   // or absent from a listing that read every organization to the end (opts.notListed)
   const cannotRead = (chat) => {
     const chatId = String((chat && chat.id) || '');
-    return !!(unavailable[chatId] || (readable && chat.orgId && !readable.has(chat.orgId)) || (opts.notListed && opts.notListed.has(chatId)));
+    return !!((unavailable[chatId] && !opts.rewriteAll) || (readable && chat.orgId && !readable.has(chat.orgId)) || (opts.notListed && opts.notListed.has(chatId)));
   };
-  const release = await cfReleaseForeignChats(chats.filter(c => c && c.id && cannotRead(c)).map(c => String(c.id)));
+  const foreign = chats.filter(c => c && c.id && cannotRead(c)).map(c => String(c.id));
+  if (foreign.length) onCheck(`Looking for ${plural(foreign.length, 'chat')} this login cannot read in the other accounts...`, null);
+  const release = await cfReleaseForeignChats(foreign);
   outcome.released += release.released;
   outcome.releasedTo = release.accounts;
   const releasedIds = new Set(release.ids || []);
 
   const toExport = [];
   const onDisk = [];
+  const turnQueue = [];
+  const fileQueue = [];
   for (const chat of chats) {
     const chatId = String((chat && chat.id) || '');
     if (releasedIds.has(chatId)) continue;
@@ -151,26 +125,83 @@ async function cfExportChatList(chats, options) {
       outcome.otherOrgs++;
       continue;
     }
-    const names = onDiskFiles.get(exportIdPrefix(chatId).toLowerCase());
+    const candidates = onDiskFiles.get(exportIdPrefix(chatId).toLowerCase());
     let target = null;
     try {
-      target = names ? await cfOutdatedTarget(records[chatId], names, chatId) : null;
-    } catch (e) {
-      outcome.aborted = 'Export identity check: ' + e.message;
+      target = candidates ? await cfOutdatedTarget(records[chatId], candidates, chatId) : null;
+    } catch (error) {
+      outcome.aborted = `[${error.code || 'export-identity-unavailable'} at ${error.stage || 'export.target.identity'}] ${error.message}`;
+      outcome.code = error.code || 'export-identity-unavailable';
+      outcome.stage = error.stage || 'export.target.identity';
       return outcome;
     }
-    if (target && !opts.rewriteAll && !cfExportIsOutdated(chat, records[chatId])) {
-      outcome.skipped++;
-      onDisk.push(chatId);
-      continue;
+    const names = target ? [target] : null;
+    if (names && !opts.rewriteAll) {
+      if (!cfRecordSettles(records[chatId], names)) {
+        fileQueue.push({ chat, names });
+        continue;
+      }
+      const state = cfExportCheck(chat, records[chatId]);
+      if (state === 'current') {
+        outcome.skipped++;
+        onDisk.push(chatId);
+        continue;
+      }
+      if (state === 'turn') {
+        turnQueue.push({ chat, record: records[chatId], names });
+        continue;
+      }
     }
     toExport.push({ chat, target });
   }
+  // The files of chats with no settling record are read for their time and format. A current one is recorded with the
+  // chat's leaf message id. A Cowork session's file holds no turn number, and its record gets no mark.
+  const fileRead = await cfReadExportStamps(fileQueue.flatMap(entry => entry.names), opts, onCheck);
+  if (fileRead.error) {
+    outcome.aborted = 'the export files were not read: ' + fileRead.error;
+    return outcome;
+  }
+  if (fileRead.cancelled) {
+    outcome.cancelled = true;
+    return outcome;
+  }
+  const adopted = [];
+  for (const entry of fileQueue) {
+    const chatId = String(entry.chat.id);
+    const newest = cfNewestFile(entry.names, fileRead.stamps);
+    if (cfFileIsCurrent(entry.chat, newest)) {
+      outcome.skipped++;
+      adopted.push({ chatId, filename: newest.filename, mark: isCoworkSessionId(chatId) ? null : (entry.chat.mark || null),
+        format: EXPORT_FORMAT, exportedAt: newest.lastModified });
+      continue;
+    }
+    toExport.push({ chat: entry.chat, target: newest ? newest.filename : entry.names[0] });
+  }
+  await adoptExportRecords(adopted).catch(e => console.log('[EXPORT] Records of', adopted.length, 'current files not written:', e.message));
+  const turns = await cfCheckNewestTurns(turnQueue, opts, onCheck);
+  for (const entry of turnQueue) {
+    const chatId = String(entry.chat.id);
+    if (!turns.changed.has(chatId)) continue;
+    if (turns.changed.get(chatId)) {
+      toExport.push({ chat: entry.chat, target: entry.names[0] });
+    } else {
+      outcome.skipped++;
+      onDisk.push(chatId);
+    }
+  }
   await cfMarkChatsExported(onDisk);
+  await recordExportChecks(turns.checks).catch(e => console.log('[EXPORT] Turn checks not recorded:', e.message));
+  if (turns.checks.length) console.log('[EXPORT]', turns.checks.length, 'Cowork sessions read for their newest turn are current on disk');
   const updates = toExport.filter(entry => entry.target).length;
   console.log('[EXPORT] Checked', chats.length, 'chats:', toExport.length - updates, 'to export,', updates, 'outdated on disk to update,', outcome.skipped, 'current on disk,',
+    adopted.length, 'of them recorded from', fileQueue.length, 'files with no record in this browser,',
     outcome.knownMissing, 'recorded as missing,', outcome.otherOrgs, 'in organizations this login cannot read,',
     outcome.released, 'moved to the accounts that hold them');
+  // Stop during the check ends the run before the first export
+  if (opts.isCancelled && opts.isCancelled()) {
+    outcome.cancelled = true;
+    return outcome;
+  }
 
   const newlyMissing = [];
   for (let i = 0; i < toExport.length; i++) {
@@ -199,14 +230,14 @@ async function cfExportChatList(chats, options) {
           else outcome.exported++;
           outcome.files.push(filename);
           await markChatAsExported(chatId, { filename, mark: result.mark, sourceUpdatedAt: result.sourceUpdatedAt });
-        } else if (written.code === 'no-folder' || written.code === 'permission') {
+        } else if (cfIsFolderRefusal(written)) {
           outcome.aborted = written.error;
-          outcome.access = { code: written.code, folderName: written.folderName, permission: written.permission };
-          cfPromptFolderAccess(written.code, written.folderName, written.permission);
+          outcome.access = { code: written.code, folderName: written.folderName, permission: written.permission, error: written.error };
+          cfPromptFolderAccess(written);
           break;
         } else {
           outcome.failed++;
-          noteFailure('disk write: ' + (written.error || 'no reason returned'), chat);
+          noteFailure(`[${written.code || 'write'} at ${written.stage || 'export.write'}] ` + (written.error || 'no reason returned'), chat);
         }
       } else {
         const reason = result.error || 'no markdown returned';
@@ -289,19 +320,30 @@ async function cfRunExportWithModal(chats, title) {
   const current = modal.querySelector('.export-progress-current');
 
   cfRunStart('export', title);
-  const outcome = await cfExportChatList(chats, {
-    isCancelled: () => cancelled,
-    onCheck: (count) => {
-      text.textContent = `Checking ${count} chat${count === 1 ? '' : 's'} against the files on disk...`;
-      cfRunProgress(text.textContent);
-    },
-    onProgress: (done, total, chat, detail, updating) => {
-      bar.style.width = `${Math.round(done / total * 100)}%`;
-      text.textContent = `${updating ? 'Updating' : 'Exporting'} ${done} of ${total}` + (detail ? `, ${detail}` : '');
-      current.textContent = chat.folderName ? `${chat.folderName}: ${chat.title || 'Untitled'}` : (chat.title || 'Untitled');
-      cfRunProgress(`${text.textContent}: ${chat.title || 'Untitled'}`);
-    }
-  });
+  let outcome = null;
+  try {
+    outcome = await cfExportChatList(chats, {
+      isCancelled: () => cancelled,
+      onCheck: (step, chat) => {
+        text.textContent = step;
+        current.textContent = chat ? (chat.title || 'Untitled') : '';
+        cfRunProgress(chat ? `${step}: ${chat.title || 'Untitled'}` : step);
+      },
+      onProgress: (done, total, chat, detail, updating) => {
+        bar.style.width = `${Math.round(done / total * 100)}%`;
+        text.textContent = `${updating ? 'Updating' : 'Exporting'} ${done} of ${total}` + (detail ? `, ${detail}` : '');
+        current.textContent = chat.folderName ? `${chat.folderName}: ${chat.title || 'Untitled'}` : (chat.title || 'Untitled');
+        cfRunProgress(`${text.textContent}: ${chat.title || 'Untitled'}`);
+      }
+    });
+  } catch (e) {
+    const error = `${e.name}: ${e.message}`;
+    console.log('[EXPORT] Export stopped by an exception:', error);
+    cfRunFinish([], [], 'Export stopped: ' + error);
+    modal.remove();
+    showNotification('Export stopped: ' + error, true);
+    return null;
+  }
   cfRunFinish([cfDescribeExportOutcome(outcome)], outcome.files, outcome.aborted || (outcome.cancelled ? 'cancelled in the claude.ai tab' : null), outcome.failures);
 
   modal.remove();
@@ -324,7 +366,7 @@ async function handleFolderExport(folderId) {
   const count = folder.chats.length;
   const confirmed = await cfConfirm(
     `Export ${count} chat${count === 1 ? '' : 's'} from "${folder.name}"?`,
-    'Each chat is saved as markdown in the chats folder of your data folder. Exports on disk are written again when the chat changed after its export or the export has no message timestamps. Current exports are skipped.',
+    'Each chat is saved as markdown in the chats folder of your data folder. Exports on disk are written again when the chat has a newer message than its export, or the export is in an older format. Current exports are skipped.',
     'Export'
   );
   if (confirmed) await cfRunExportWithModal(folder.chats, `Exporting: ${folder.name}`);

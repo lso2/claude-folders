@@ -30,7 +30,8 @@ function cfMigrationPrompt(item) {
 async function cfMigrateImportSource(item) {
   const attachMarkdown = await cfReadExportFile(item.filename);
   if (exportSourceId(attachMarkdown) !== String(item.sourceId)) {
-    throw new Error('The export source ID does not match the chat selected for import');
+    throw Object.assign(new Error('[MIGRATION_SOURCE_MISMATCH at migration.source.validate] The export source ID does not match the chat selected for import'),
+      { code: 'MIGRATION_SOURCE_MISMATCH', stage: 'migration.source.validate' });
   }
   return {
     sourceId: item.sourceId,

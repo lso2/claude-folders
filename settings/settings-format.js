@@ -39,5 +39,5 @@ function settingsRow(cells) {
 function settingsShowResult(el, text, isError) {
   el.hidden = !text;
   el.textContent = text || '';
-  el.classList.toggle('error', !!isError);
+  el.setAttribute('role', isError ? 'alert' : 'status');
 }

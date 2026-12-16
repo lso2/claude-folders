@@ -2,6 +2,152 @@
 
 All notable changes to Claude Folders.
 
+## 1.7.2
+
+**Sync**
+
+- Export files that are current on disk are skipped when this browser has no record of them.
+- The Log tab lists export files recorded as already current on disk.
+- The popup's sync icon counts Cowork and Claude Code sessions with activity after their export.
+
+**Chat and session pages**
+
+- Fixed the export button staying green after an export.
+- Fixed Export and Add to folder appearing in Claude's sidebar header on Cowork pages.
+
+**Organizer search**
+
+- View export and Show in folder open the newest of a chat's export files.
+
+## 1.7.1
+
+**Data folder access**
+
+- A new install opens the popup on its data folder setup.
+- Choose data folder opens the folder picker in the popup and on the settings page.
+- The Allow on every visit page opens after a folder is chosen, and saving then works through browser restarts.
+- The popup's folder access banner was replaced by a notice shown only while the data folder's access has ended.
+- Allow on every visit can be chosen again after Don't allow.
+- An update of the extension opens the Allow on every visit page when the data folder's access has ended.
+- Allow folder access in the organizer's search shows the browser's prompt in the organizer.
+- Removed the folder access buttons from claude.ai.
+- Error messages and notices are shown without a red background.
+
+**Sync**
+
+- The check before exporting shows each step and each Cowork session it reads for a new turn.
+- Cowork sessions are read for their newest turn 4 at a time.
+- Pause and Stop work during the check.
+- Fixed the sync stopping at "Checking N chats against the files on disk" for a Cowork session with no export record.
+- An error during a sync ends it and shows the error on the sync bar.
+- A Cowork export in an older format is written again.
+- A Cowork read with no answer within 60 seconds ends with an error.
+- A chats folder that cannot be listed stops the export with its error.
+
+**Notices**
+
+- The Saved notice after an export is removed after 6 seconds.
+
+**Popup**
+
+- The popup draws its folders without waiting for the data file to be saved.
+
+**Organizer search**
+
+- Search matches the text typed exactly, punctuation and single characters included.
+- Text in double quotes matches as one phrase.
+- Snippets mark every match and show JSON text in exports without escape codes.
+- The folder cards and the Cards and List views use the same matching as the chat list.
+- The offline library runs a typed search again once its folder access is allowed.
+- Each listed chat shows its first and last message dates, with the date the list is sorted on in bold.
+- Each listed chat names its account while more than one account is shown.
+- Snippets show the matching message as plain text with its speaker, without the export header.
+- Clicking a listed chat's title opens its export.
+- View export appears before the exports are indexed.
+- Show in folder opens File Explorer at a chat's export, from the chat list and from the export's page, with Claude Folders Helper.
+- View chat is on every listed chat, other accounts' chats included.
+- Download exports a listed chat of this account that has no export.
+- Downloading one chat uses the chat's own organization.
+- Another account's chats are sorted by their dates.
+- Sort by Most recent message and Oldest message are named Last message and First message.
+
+**Groups**
+
+- Group changes made in the Groups panel and by dragging show in Claude's sidebar without a reload.
+- Group changes from linked folder edits show in Claude's sidebar without a reload.
+- New groups made on a chats page are chat groups in Claude.
+- The Groups panel lists each group's chats in the order Claude's sidebar shows.
+- Fixed the group pane closing when a chat is taken out with ×.
+
+## 1.7.0
+
+**Claude groups**
+
+- Added the Groups row to Claude's sidebar, with a panel of Claude's sidebar groups and a pane for each group's chats.
+- Groups in the Groups panel expand in place to list their chats.
+- Added Folders and Groups buttons to the header of Claude's sidebar, with a setting to hide them.
+- Groups can be created, renamed and deleted in the Groups panel, and a chat can be taken out of its group.
+- Added Sync Claude groups with folders to the settings page, on by default.
+- Each Claude group has a folder of the same name in the Claude groups category, and a change to either one changes the other.
+- A chat taken out of a group is put back in its earlier folder.
+- Organize with Claude does not move the chats of group folders.
+
+**Drag and drop**
+
+- Chats can be dragged from the Chats page or Claude's sidebar onto the Folders and Groups panels and their panes.
+- Chats on the Chats page can be dragged onto a group in Claude's sidebar.
+- Closed groups open while a dragged chat is held over them.
+- A chat dropped between 2 chats of a group is placed there, in the Groups panel and in Claude's sidebar.
+
+**Chats page**
+
+- With the Folders or Groups panel open, the chat list is placed to its right.
+
+**Organizer**
+
+- The organizer's sidebar matches Claude's sidebar, with its Pinned, group, and Ungrouped sections.
+- Sections of the organizer's sidebar open and close, and each choice is saved.
+- Added a Groups row to the organizer's sidebar for the folders of Claude's groups.
+- The collapse button is before the name in the organizer, the settings page, and the offline library.
+
+**Sync result**
+
+- The Cowork and Claude Code session counts are listed under the account's total.
+- The sync result shows Claude's project limit for free plans as "Free Claude accounts can only access…".
+
+**Data folder access**
+
+- The settings page's Data folder section is the one place to choose the data folder and allow its access.
+- Removed the Data Folder Access window.
+- Removed the export queue and the sync run that waited for folder access.
+- The popup's folder buttons and the claude.ai folder notices open the Data folder section.
+- The Help tab shows Allow access only while the chosen folder needs it.
+
+**Settings page**
+
+- Added Hide the new chats notice on claude.ai while automatic sync is on, checked by default.
+- Data folder is the first section of the Settings tab, followed by Claude groups.
+
+**README**
+
+- Moved the feature descriptions to FEATURES.md.
+- Added a Download section with GitHub releases and Chrome Web Store buttons, and a Latest Release badge.
+- Added a link to the walkthrough video on YouTube.
+- Listed Chrome and Edge 119, Brave 1.60, and Opera 105 as the minimum versions.
+- Replaced the screenshots with the 1.7.0 interface.
+- Added a table of contents with collapsible subsections.
+- Added the screenshots and descriptions of each feature to the Usage section.
+
+**Fixes**
+
+- Fixed Export failing to save.
+- Fixed the missing Sync Now button on the new chats notice.
+- Fixed chats and Cowork sessions reported as needing an update with no new messages.
+- Fixed folder changes lost after the extension was idle.
+- Fixed the organize buttons flashing when the Folders panel opens with them hidden.
+- Fixed Add to folder on a chat page dropping the chat's organization, project, and dates.
+- Fixed a placeholder name in the account row of the organizer and the offline library before the first claude.ai visit.
+
 ## 1.6.3
 
 **Claude Code sessions**

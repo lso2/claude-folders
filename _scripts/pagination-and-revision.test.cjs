@@ -76,3 +76,17 @@ test('normal summary remains complete',()=>{
   const r=c.cfSyncSummaryLines(1,1,null,[{name:'Test',accountTotal:1}],0,true,0);
   assert.equal(r.incomplete,false);
 });
+
+for(const [kind,code] of [['fetch','FETCH'],['json','JSON'],['shape','SHAPE']])test(`a thrown ${kind} failure retains earlier pages and error identity`,async()=>{
+  const c=reader(250,offset=>{
+    if(offset===0)return {ok:true,json:async()=>batch(0,100)};
+    if(kind==='fetch')throw new Error('network interrupted');
+    return {ok:true,json:async()=>{if(kind==='json')throw new SyntaxError('bad JSON');return {};}};
+  });
+  const r=await c.listConversationsAllOrgs();
+  assert.equal(r.records.length,100);assert.equal(r.orgs[0].collected,100);
+  assert.equal(r.orgs[0].reachedEnd,false);
+  assert.equal(r.orgs[0].code,`CONVERSATION_LIST_${code}`);
+  assert.equal(r.orgs[0].stage,'conversation.list');
+  assert.match(r.orgs[0].error,new RegExp(`CONVERSATION_LIST_${code} at conversation.list`));
+});

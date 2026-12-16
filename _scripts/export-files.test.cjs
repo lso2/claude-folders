@@ -42,19 +42,23 @@ function backup(initial, state = {}) {
   const saved = storage(state);
   let c;
   c=load(['lib/storage-keys.js','lib/chat-markdown.js','lib/export-state.js','lib/export-files.js',
-    'lib/folder-ops.js','content/cf-export-records.js','content/cf-export-run.js'],{
+    'lib/handle-storage.js','lib/folder-ops.js','content/cf-export-records.js','content/cf-disk.js','content/cf-export-check.js','content/cf-export-run.js'],{
     chrome:{storage:saved,runtime:{sendMessage:async m=>{
-      if(m.action==='listExports')return {files:Array.from(files.contents.keys())};
+      if(m.action==='listExports')return {success:true,files:Array.from(files.contents.keys())};
+      if(m.action==='exportStamps')return c.readExportStamps(m.names);
       if(m.action==='findExport')return c.findExportFile(m.chatId,m.filename);
       return {success:false};
     }}},
     loadFolderHandle:async()=>files.root,
     checkFolderAccess:async()=>({hasHandle:true,permission:'granted'}),
-    cfCheckWriteAccess:async()=>({ok:true}),cfOnExportRecorded(){},allChats:[],
+    COWORK_PARALLEL_PAGES:4,isCoworkSessionId:()=>false,cfOnExportRecorded(){},allChats:[],
     performance:{now:()=>0},
     window:{chatExporter:{exportChatById:async(id,title)=>({success:true,
       filename:c.generateExportFilename(id,title),markdown:markdown(id,'updated'),sourceUpdatedAt:NEW,mark:'leaf'})}}
   });
+  c.checkFolderAccess=async()=>({hasHandle:true,permission:'granted'});
+  c.loadFolderHandle=async()=>files.root;
+  c.cfCheckWriteAccess=async()=>({ok:true});
   c.cfWriteExport=(filename,content)=>c.writeExportFileChecked(filename,content);
   return {c,files,saved};
 }
@@ -89,7 +93,7 @@ test('writer refuses direct overwrite with a different source, or an unknown exi
 });
 test('failed identity lookup stops bulk export without writing',async()=>{
   const {c,files}=backup({'12345678_Test.md':markdown(A)});
-  c.chrome.runtime.sendMessage=async m=>m.action==='listExports'?{files:['12345678_Test.md']}:{success:false,error:'permission revoked'};
+  c.chrome.runtime.sendMessage=async m=>m.action==='listExports'?{success:true,files:['12345678_Test.md']}:{success:false,error:'permission revoked'};
   const out=await c.cfExportChatList([{id:A,title:'Test',orgId:'org'}],{readableOrgIds:new Set(['org'])});
   assert.match(out.aborted,/permission revoked/);
   assert.equal(files.contents.get('12345678_Test.md'),markdown(A));
@@ -111,16 +115,22 @@ test('unlisted missing chats stay skipped, but explicit force can retry them',as
 test('same source revision is skipped regardless of the later local write time',()=>{
   const {c}=backup({});
   const record={format:2,sourceUpdatedAt:OLD,exportedAt:'2099-01-01T00:00:00Z'};
-  assert.equal(c.cfExportIsOutdated({updatedAt:OLD},record),false);
-  assert.equal(c.cfExportIsOutdated({updatedAt:NEW},record),true);
-  assert.equal(c.cfExportIsOutdated({updatedAt:OLD},{format:2,exportedAt:NEW}),true);
+  assert.equal(c.cfExportCheck({id:A,updatedAt:OLD},record),'current');
+  assert.equal(c.cfExportCheck({id:A,updatedAt:NEW},record),'outdated');
+  assert.equal(c.cfExportCheck({id:A,updatedAt:OLD},{format:2,exportedAt:NEW}),'outdated');
 });
-test('queued export retains payload revision when folder access returns later',async()=>{
+test('a refused save records no revision, and an explicit retry records the fetched payload revision',async()=>{
   const saved=storage();
-  const c=load(['lib/storage-keys.js','lib/chat-markdown.js','lib/export-state.js','content/cf-disk.js','lib/folder-access.js'],{
-    chrome:{storage:saved},writeExportFileChecked:async()=>({success:true})});
-  await c.cfQueueExport(`${A}_Test.md`,markdown(A),A,'old-leaf',OLD);
-  assert.equal((await c.flushQueuedExports()).written,1);
+  const c=load(['lib/storage-keys.js','lib/chat-markdown.js','lib/export-state.js','content/cf-export-records.js','content/cf-disk.js'],{
+    chrome:{storage:saved},cfOnExportRecorded(){}});
+  let prompts=0;
+  c.cfPromptFolderAccess=()=>{prompts++;};
+  c.cfWriteExport=async()=>({success:false,code:'permission',error:'denied'});
+  assert.equal((await c.cfSaveExport(`${A}_Test.md`,markdown(A),A,'old-leaf',OLD)).saved,false);
+  assert.equal(saved.data.cfExportState,undefined);
+  assert.equal(prompts,1);
+  c.cfWriteExport=async()=>({success:true});
+  assert.equal((await c.cfSaveExport(`${A}_Test.md`,markdown(A),A,'old-leaf',OLD)).saved,true);
   assert.equal(saved.data.cfExportState[A].sourceUpdatedAt,OLD);
 });
 test('offline viewer resolves matching full identity among colliding legacy files',async()=>{
@@ -144,11 +154,56 @@ test('cross-account migration plans full UUID filenames and rejects mismatched l
   c.cfReadExportFile=async()=>markdown(B);
   assert.equal((await c.cfMigrateImportSource(plan.items[0])).attachMarkdown,markdown(B));
 });
-test('opening an offline search hit uses its full source ID',async()=>{
-  const opened=[];
-  const c=load(['lib/chat-markdown.js','standalone/library-host.js'],{
-    window:{open:url=>opened.push(url)},cfPageAlert:()=>assert.fail('unexpected alert')});
-  c.cfHostReadExport=async()=>({success:true,content:markdown(B)});
-  await c.cfHostOpenExport('12345678_Test.md','Test');
-  assert.match(decodeURIComponent(opened[0]),new RegExp(B));
+test('offline search opens the exact indexed filename without inferring a chat from its prefix',()=>{
+  const c=load(['standalone/library-host.js']);
+  const filename=`${B}_Test #1.md`;
+  assert.equal(c.cfHostExportFileUrl(filename),'chats/'+encodeURIComponent(filename));
+});
+
+test('an unchanged leaf cannot hide a source revision newer than the fetched payload',()=>{
+  const {c}=backup({});
+  assert.equal(c.cfExportCheck({id:A,updatedAt:NEW,mark:'leaf'},
+    {format:2,mark:'leaf',sourceUpdatedAt:OLD,exportedAt:'2099-01-01T00:00:00Z'}),'outdated');
+});
+test('a recorded prefix collision cannot skip or replace the other source',async()=>{
+  const {c,files}=backup({'12345678_Test.md':markdown(A)},
+    {cfExportState:{[B]:{filename:'12345678_Test.md',format:2,sourceUpdatedAt:NEW}}});
+  const out=await c.cfExportChatList([{id:B,title:'Test',orgId:'org',updatedAt:NEW}],{readableOrgIds:new Set(['org'])});
+  assert.equal(out.exported,1);
+  assert.equal(out.skipped,0);
+  assert.equal(files.contents.get('12345678_Test.md'),markdown(A));
+  assert.equal(files.contents.get(`${B}_Test.md`),markdown(B,'updated'));
+});
+test('Cowork turn checks remain available after newer control-only activity',async()=>{
+  const {c}=backup({});
+  c.isCoworkSessionId=()=>true;
+  c.fetchCoworkNewestTurn=async()=>({mark:'7'});
+  const record={format:2,sourceUpdatedAt:OLD,mark:'7'};
+  const chat={id:'cse_test',orgId:'org',updatedAt:NEW};
+  assert.equal(c.cfExportCheck(chat,record),'turn');
+  const checks=[];
+  assert.equal(await c.cfTurnChanged(chat,record,checks),false);
+  assert.equal(checks[0].at,NEW);
+  assert.equal(c.cfExportCheck(chat,{...record,checkedAt:NEW}),'current');
+});
+
+test('forced retry does not release a historically missing chat to another account before fetching',async()=>{
+  const {c}=backup({}, {unavailableChats:{[A]:{reason:'not found'}}});
+  let releases=0;
+  const send=c.chrome.runtime.sendMessage;
+  c.chrome.runtime.sendMessage=async m=>{
+    if(m.action==='releaseForeignChats'){releases++;return {success:true,released:1,ids:[A],accounts:[]};}
+    return send(m);
+  };
+  const out=await c.cfExportChatList([{id:A,title:'Test',orgId:'org'}],{readableOrgIds:new Set(['org']),rewriteAll:true});
+  assert.equal(out.exported,1);
+  assert.equal(releases,0);
+});
+test('identity lookup identifiers survive the export outcome receipt',async()=>{
+  const {c}=backup({'12345678_Test.md':markdown(A)});
+  const send=c.chrome.runtime.sendMessage;
+  c.chrome.runtime.sendMessage=async m=>m.action==='findExport'?{success:false,code:'permission',error:'denied'}:send(m);
+  const out=await c.cfExportChatList([{id:A,title:'Test',orgId:'org'}],{readableOrgIds:new Set(['org'])});
+  assert.equal(out.code,'permission');assert.equal(out.stage,'export.target.identity');
+  assert.match(out.aborted,/permission at export.target.identity/);
 });

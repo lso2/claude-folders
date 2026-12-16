@@ -20,7 +20,7 @@ const ROOT = path.resolve(__dirname, '..');
   let browser;
   try {
     await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
-    browser=await chromium.launch({channel:'chrome',headless:true});
+    browser=await chromium.launch({...(process.env.CF_CHROME_PATH ? {executablePath:process.env.CF_CHROME_PATH} : {channel:'chrome'}),headless:true});
     const page=await browser.newPage();
     const errors=[];
     page.on('pageerror',e=>errors.push(e.message));
@@ -30,7 +30,7 @@ const ROOT = path.resolve(__dirname, '..');
     await page.getByRole('button',{name:'Done',exact:true}).click();
     await page.locator('.sync-success-modal').waitFor({state:'detached'});
     assert.deepEqual(errors,[]);
-    console.log(JSON.stringify({browser:'Chrome',version:browser.version(),source:process.env.GITHUB_SHA||'local',
+    console.log(JSON.stringify({browser:process.env.CF_CHROME_PATH ? 'Chromium override' : 'Chrome',version:browser.version(),source:process.env.GITHUB_SHA||'local',
       checks:result.passed.concat('Done button removes the real summary modal'),errors},null,2));
   }finally{
     if(browser)await browser.close();

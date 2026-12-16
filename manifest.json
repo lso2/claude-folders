@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Claude Folders",
-  "version": "1.6.3",
+  "version": "1.7.2",
   "description": "Organize your Claude conversations into folders",
   "permissions": [
     "storage",
@@ -23,11 +23,22 @@
         "https://claude.ai/*"
       ],
       "js": [
+        "content/cf-claude-store.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://claude.ai/*"
+      ],
+      "js": [
         "lib/chat-markdown.js",
         "lib/cowork-api.js",
         "lib/cowork-markdown.js",
         "lib/cowork-export.js",
         "lib/chat-exporter.js",
+        "lib/claude-groups.js",
         "lib/share-snapshots.js",
         "lib/storage-keys.js",
         "lib/color-variants.js",
@@ -37,7 +48,6 @@
         "lib/account-view.js",
         "lib/account-view-store.js",
         "lib/export-state.js",
-        "lib/folder-picker.js",
         "lib/organize-prompt.js",
         "lib/organize-apply.js",
         "lib/organize-json.js",
@@ -54,9 +64,19 @@
         "content/cf-styles.js",
         "content/cf-account-view.js",
         "content/cf-sidebar.js",
+        "content/cf-header-buttons.js",
         "content/cf-row-hover.js",
+        "content/cf-panel-host.js",
         "content/cf-panel.js",
         "content/cf-folder-pane.js",
+        "content/cf-group-store.js",
+        "content/cf-groups-panel.js",
+        "content/cf-group-pane.js",
+        "content/cf-group-sync.js",
+        "content/cf-push.js",
+        "content/cf-drag.js",
+        "content/cf-group-drop.js",
+        "content/cf-sidebar-drag.js",
         "content/cf-chat.js",
         "content/cf-picker.js",
         "content/cf-url-watch.js",
@@ -66,6 +86,7 @@
         "content/cf-export.js",
         "content/cf-export-state.js",
         "content/cf-run-state.js",
+        "content/cf-export-check.js",
         "content/cf-export-run.js",
         "content/cf-export-messages.js",
         "content/cf-organize.js",

@@ -6,27 +6,32 @@
 //             content/cf-sync.js (scrapeRecentsPage)
 // Notes: docs/notes/content/cf-sync-control.js.md
 
-// paused and stopped take effect before the next chat is exported. waiting is true while the export loop
-// waits on Resume. hidden is set by the bar's ×, and the bar stays hidden until the next sync.
-let cfSyncControl = { paused: false, stopped: false, waiting: false, hidden: false, text: '', release: null };
+// paused and stopped take effect before the next chat is exported or read for its newest turn. waiting is true while
+// the run waits on Resume, and held is the promise every waiter shares then. hidden is set by the bar's ×, and the bar
+// stays hidden until the next sync.
+let cfSyncControl = { paused: false, stopped: false, waiting: false, hidden: false, text: '', release: null, held: null };
 
 function cfSyncControlReset() {
-  cfSyncControl = { paused: false, stopped: false, waiting: false, hidden: false, text: '', release: null };
+  cfSyncControl = { paused: false, stopped: false, waiting: false, hidden: false, text: '', release: null, held: null };
 }
 
-// Called before each chat of the sync's export: resolves at once, or on Resume or Stop while paused
+// Called before each chat of the sync's export and each Cowork turn check (4 at a time, content/cf-export-check.js):
+// resolves at once, or on Resume or Stop while paused
 function cfSyncWaitIfPaused() {
   if (!cfSyncControl.paused || cfSyncControl.stopped) return Promise.resolve();
+  if (cfSyncControl.held) return cfSyncControl.held;
   cfSyncControl.waiting = true;
   cfShowSyncBar();
   cfRunProgress(`Paused: ${cfSyncControl.text}`);
-  return new Promise(resolve => {
+  cfSyncControl.held = new Promise(resolve => {
     cfSyncControl.release = () => {
       cfSyncControl.waiting = false;
       cfSyncControl.release = null;
+      cfSyncControl.held = null;
       resolve();
     };
   });
+  return cfSyncControl.held;
 }
 
 function cfSyncStopRequested() {
