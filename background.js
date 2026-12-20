@@ -10,7 +10,7 @@ const CF_BACKGROUND_FILES = ['lib/build-reload.js', 'lib/background-build.js', '
   'lib/activity-kinds.js', 'lib/activity-log.js', 'lib/run-failures.js', 'lib/activity-watch.js',
   'lib/account-identity.js', 'lib/account-migrate.js', 'lib/account-entries.js', 'lib/accounts.js', 'lib/tab-handoff.js', 'lib/organize-tabs.js',
   'lib/shell-address.js', 'lib/claude-tab.js', 'lib/account-restore.js', 'lib/auto-sync.js', 'lib/first-run.js', 'lib/library-refresh.js',
-  'lib/folder-worker.js', 'lib/every-visit.js', 'lib/setup-tabs.js', 'lib/update-check.js', 'lib/group-pushes.js', 'lib/group-folders.js'];
+  'lib/folder-worker.js', 'lib/chat-page-runs.js', 'lib/every-visit.js', 'lib/setup-tabs.js', 'lib/update-check.js', 'lib/group-pushes.js', 'lib/group-folders.js'];
 importScripts(...CF_BACKGROUND_FILES);
 
 let cachedData = null;
@@ -51,7 +51,7 @@ function countChatsIn(data) {
 function overlapRatioWithScraped(scrapedIds) {
   const haveIds = [];
   cachedData?.folders?.forEach(f => f.chats?.forEach(c => haveIds.push(c.id)));
-  if (haveIds.length < 50 || scrapedIds.size < 50) return 1; // too little to judge - keep
+  if (haveIds.length < 50 || scrapedIds.size < 50) return 1; // too little to judge: kept
   let overlap = 0;
   haveIds.forEach(id => { if (scrapedIds.has(id)) overlap++; });
   return overlap / haveIds.length;
@@ -228,7 +228,7 @@ async function handleMessage(message, sender, sendResponse) {
       }
         
       case 'saveData': {
-        // Called by content-script after organizing - update cache and trigger file sync
+        // Sent by the content script after organizing: the cache is updated and the file sync starts
         console.log('[BG] saveData received');
         const beforeSave = cachedData;
         cachedData = message.data;
@@ -307,7 +307,7 @@ async function handleMessage(message, sender, sendResponse) {
         // If the data we hold is a different account's (almost no overlap with
         // what we just scraped), start this account fresh so the two never mix.
         if (overlapRatioWithScraped(new Set((message.chats || []).map(c => c.id))) < 0.10) {
-          console.log('[BG] Scraped set does not match held data - starting fresh for this account');
+          console.log('[BG] Scraped set does not match held data: starting fresh for this account');
           cachedData = { folders: [], categories: cachedData.categories || ['Personal', 'Work', 'Projects'], metadata: cachedData.metadata || {} };
         }
         let unsorted = cachedData.folders.find(f => f.id === 'unsorted');
@@ -378,6 +378,18 @@ async function handleMessage(message, sender, sendResponse) {
         ));
         break;
 
+      // The files saved beside an export (lib/chat-files.js)
+      case 'listExportParts':
+        sendResponse(await askFolderWorker({ action: 'folderListExportParts', folder: message.folder }, { success: false }));
+        break;
+      case 'readExportPart':
+        sendResponse(await askFolderWorker({ action: 'folderReadExportPart', folder: message.folder, path: message.path, maxBytes: message.maxBytes }, { success: false }));
+        break;
+      case 'saveExportPart':
+        sendResponse(await askFolderWorker({ action: 'folderWriteExportPart', folder: message.folder, path: message.path, text: message.text,
+          base64: message.base64, url: message.url, fixExtension: message.fixExtension }, { success: false, code: 'write' }));
+        break;
+
       case 'checkWriteAccess':
         sendResponse(await askFolderWorker({ action: 'folderCheckAccess' }, { success: false }));
         break;
@@ -437,6 +449,8 @@ async function handleMessage(message, sender, sendResponse) {
         await broadcastToClaudeTabs({ action: 'folderAccessChanged' });
         sendResponse({ success: true });
         await cfWriteLibraryFiles();
+        // The chat pages of the exports already in the folder (lib/chat-page-runs.js)
+        cfUpdateChatPages('folder access allowed');
         break;
 
       // The toolbar popup's pick. The Allow on every visit page opens next and announces the access (lib/setup-tabs.js).

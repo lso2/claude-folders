@@ -1,13 +1,13 @@
 // standalone/library-host.js
 // Connects the shared organizer modules to the library's chats folder, read from disk. organizer/organizer-host.js has the same names.
 // Globals: CF_HOST_MISSING_EXPORT, cfHostChatMenu, cfHostExportFolder, cfHostImportAccount, cfHostListAccounts,
-//          cfHostReadAccountView, cfHostStoreAccountView, cfHostExportedChats, cfHostOpenChat, cfHostMissingExport,
-//          libraryReadRefusal, cfHostIndexStep, cfHostCheckExports, cfHostReadExport, cfHostExportFileUrl, cfHostExportChat,
-//          cfHostHelperReady, cfHostRevealExport, cfHostOpenFolderAccess
-// Depends on: library-files.js (libraryAccessState, libraryListExports, libraryExports, libraryChatsFolder, libraryOpenFolder),
-//             search-index.js (cfIndexChatsStep), search-check.js (cfCheckChatsStep), chat-markdown.js (exportIdPrefix),
-//             page-dialog.js (cfPageAlert), app.js (renderLibraryAccess), data.js (claudeFoldersData), account-file-list.js
-//             (cfListAccountFiles), account-entries.js, account-view.js (cfParseAccountView), library-store.js, storage-keys.js
+//          cfHostReadAccountView, cfHostStoreAccountView, cfHostExportedChats, cfHostOpenChat, cfHostLoadChat, libraryViewHost,
+//          cfHostMissingExport, libraryReadRefusal, cfHostIndexStep, cfHostCheckExports, cfHostReadExport, cfHostExportFileUrl,
+//          cfHostExportChat, cfHostHelperReady, cfHostRevealExport, cfHostOpenFolderAccess
+// Depends on: library-files.js, search-index.js (cfIndexChatsStep), search-check.js (cfCheckChatsStep), chat-markdown.js
+//             (exportIdPrefix), page-dialog.js (cfPageAlert), app.js (renderLibraryAccess, libraryAccessWords), chat-view.js
+//             (showChatView, reloadChatView), data.js (claudeFoldersData), account-file-list.js, account-entries.js,
+//             account-view.js (cfParseAccountView), library-store.js, storage-keys.js
 // Notes: docs/notes/standalone/library-host.js.md
 
 // A chat with no file in the chats folder has nothing to show offline
@@ -71,25 +71,78 @@ async function cfHostStoreAccountView(accountKey, view) {
 }
 
 // The id prefixes of the files in the chats folder, and of the chats embedded in a data.js written before 1.4.0.
-// Sort by Export date uses the files' modification times, read by the search index.
+// Sort by Export date uses the files' modification times, read by the search index. listed: the chats folder was read.
 async function cfHostExportedChats() {
   const prefixes = new Set();
+  let listed = false;
   try {
     if (await libraryAccessState() === 'granted') {
       await libraryListExports();
       libraryExports.forEach((name, prefix) => prefixes.add(prefix));
+      listed = true;
     }
   } catch (e) {
     console.log('[LIBRARY] The chats folder was not listed:', e.message);
   }
   const embedded = (typeof claudeFoldersData !== 'undefined' && claudeFoldersData.content) || {};
   Object.keys(embedded).forEach(id => prefixes.add(exportIdPrefix(id).toLowerCase()));
-  return { prefixes, exportedAt: new Map() };
+  return { prefixes, exportedAt: new Map(), listed };
 }
 
-// The view page reads the chat again on every reload (view.html, view.js)
+// View offline shows the chat in this page (chat-view.js). The address holds the chat's id, and reloading shows it again.
 function cfHostOpenChat(chatId, title) {
-  window.open('view.html?chat=' + encodeURIComponent(chatId) + '&title=' + encodeURIComponent(title || ''), '_blank');
+  showChatView(chatId, title);
+}
+
+// { markdown, host, file } for the chat view, or { heading, text, action } for the note in the chat's place. A visit that
+// may not read the library folder gets the folder's access step there, and clicking its button shows the chat.
+async function cfHostLoadChat(chatId, title) {
+  // A data.js written by an older build holds the chat texts itself, without their files
+  const embedded = (typeof claudeFoldersData !== 'undefined') && claudeFoldersData.content;
+  if (embedded && embedded[chatId]) return { markdown: embedded[chatId], host: null };
+  const state = await libraryAccessState();
+  if (state !== 'granted') {
+    const words = libraryAccessWords(state);
+    const allow = async () => { await cfHostOpenFolderAccess(); reloadChatView(); };
+    return { heading: title || 'Chat not opened', text: words.text, action: words.label ? { label: words.label, run: allow } : null };
+  }
+  let content = null;
+  let name = null;
+  try {
+    await libraryListExports();
+    name = libraryExportName(chatId);
+    content = await libraryReadExport(chatId);
+  } catch (e) {
+    console.log('[LIBRARY] Export not read:', chatId, e.name, e.message);
+    return { heading: 'Chat not opened', text: 'This chat\'s export can\'t be read right now.', action: { label: 'Try again', run: reloadChatView } };
+  }
+  if (!content) return { heading: 'No export yet', text: 'This chat has no file in the chats folder yet. A sync in the Claude Folders extension exports it.' };
+  return { markdown: content, host: libraryViewHost(name), file: { text: `chats/${name}`, href: cfHostExportFileUrl(name) } };
+}
+
+// The chat view's reader of chats/<export name>_files (lib/export-page.js cfShowExportPage)
+function libraryViewHost(exportName) {
+  return {
+    folder: exportName.replace(/\.md$/i, '') + '_files',
+    maxBytes: Infinity,
+    async readFile(path) {
+      try {
+        const file = await libraryReadExportPart(exportName, path);
+        return file ? { blob: file } : { code: 'missing' };
+      } catch (e) {
+        console.log('[LIBRARY] File not read:', path, e.name, e.message);
+        return { code: 'read' };
+      }
+    },
+    async listFiles() {
+      try {
+        return await libraryListExportParts(exportName);
+      } catch (e) {
+        console.log('[LIBRARY] Files folder not listed:', e.name, e.message);
+        return null;
+      }
+    }
+  };
 }
 
 // A page opened from disk cannot export. Resolves false: the chat still has no file.
@@ -152,12 +205,18 @@ async function cfHostHelperReady() {
 }
 const cfHostRevealExport = null;
 
-// Runs in the click on Choose folder in the search's Chats list
+// Runs when Choose folder or Allow reading is clicked: in the bar above the search, in the search's Chats list and in a
+// chat's place. A canceled folder dialog shows nothing. Any other failure is logged with its reason, and a dialog asks
+// the person to try again.
 async function cfHostOpenFolderAccess() {
   try {
     await libraryOpenFolder();
   } catch (e) {
-    if (e.name !== 'AbortError') cfPageAlert('Library folder not opened', `${e.name}: ${e.message}`);
+    if (e.name !== 'AbortError') {
+      console.log('[LIBRARY] The library folder was not opened:', e.name, e.message);
+      cfPageAlert('Library folder not opened', 'The folder couldn\'t be opened right now. Please try again.');
+    }
   }
-  renderLibraryAccess();
+  // The chat view reads the exports again once this resolves (cfHostLoadChat)
+  await renderLibraryAccess();
 }

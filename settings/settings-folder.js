@@ -33,15 +33,12 @@ function folderButtonsFor(view, declined) {
 }
 
 // The folder is the stored handle every extension page shares. Its access state is the background writer's,
-// the offscreen document that saves the exports. Without the writer's answer this page checks the same handle.
+// the offscreen document that saves the exports. Without the writer's answer this page checks the same handle, and
+// cfDescribeWriter logs the missing answer.
 async function renderFolderSection() {
   const els = settingsFolderEls;
-  const writer = await cfReadWriterState();
-  let view = cfDescribeWriter(writer);
-  if (view.state === 'unreachable') {
-    view = cfDescribeWriter(await cfFolderState());
-    view.text += ` Background writer: no answer (${writer.error || 'no response'}).`;
-  }
+  let view = cfDescribeWriter(await cfReadWriterState());
+  if (view.state === 'unreachable') view = cfDescribeWriter(await cfFolderState());
   els.flag.hidden = true;
   els.everyVisit.hidden = true;
   els.declined.hidden = true;
@@ -78,14 +75,16 @@ async function finishFolderChange(folderName) {
 // Access from Chrome's prompt with Allow and Don't Allow only. Chrome offers Allow on every visit once it has ended:
 // the background closes every Claude Folders page, this one too, and opens the Allow on every visit page
 // (lib/folder-access.js reopenForEveryVisit). An answer here means this page stayed open, and the access with it.
+// The access is allowed either way. A failed reopen is logged.
 async function finishWithEveryVisit(folderName, label) {
   const answer = await reopenForEveryVisit();
   console.log('[SETTINGS] Reopen answer:', JSON.stringify(answer));
   await finishFolderChange(folderName);
-  return { ok: !!answer.success, text: answer.success ? `${label}Access: allowed.` : `${label}Access: allowed. The Claude Folders pages were not closed: ${answer.error}` };
+  return { ok: true, text: `${label}Access: allowed.` };
 }
 
-// Each returns { ok, text } for the clicked page part to show, or null for a cancelled folder choice.
+// Each returns { ok, text } for the clicked page part to show, or null for a canceled folder choice. An exception's
+// name and message go to the console, and the text asks for another try.
 // Chrome's prompt appears during the click. Once the folder's access has ended, it offers Allow on every visit.
 // After a prompt that ended with no access, Chrome's next prompt has Allow and Don't Allow only, and the every-visit
 // prompt returns once the access from its Allow has ended (measured in Chromium 153).
@@ -100,7 +99,8 @@ async function runFolderAllow() {
     await finishFolderChange(result.folderName);
     return { ok: true, text: 'Access: allowed.' };
   } catch (e) {
-    return { ok: false, text: `${e.name}: ${e.message}` };
+    console.log('[SETTINGS] Folder access was not allowed:', e.name, e.message);
+    return { ok: false, text: 'Folder access couldn\'t be allowed right now. Please try again.' };
   }
 }
 
@@ -115,7 +115,9 @@ async function runFolderChoose() {
     }
     return await finishWithEveryVisit(result.folderName, `Data folder: ${result.folderName}. `);
   } catch (e) {
-    return e.name === 'AbortError' ? null : { ok: false, text: `${e.name}: ${e.message}` };
+    if (e.name === 'AbortError') return null;
+    console.log('[SETTINGS] The data folder was not chosen:', e.name, e.message);
+    return { ok: false, text: 'The folder couldn\'t be chosen right now. Please try again.' };
   }
 }
 

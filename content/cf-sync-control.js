@@ -16,7 +16,7 @@ function cfSyncControlReset() {
 }
 
 // Called before each chat of the sync's export and each Cowork turn check (4 at a time, content/cf-export-check.js):
-// resolves at once, or on Resume or Stop while paused
+// resolves immediately, or on Resume or Stop while paused
 function cfSyncWaitIfPaused() {
   if (!cfSyncControl.paused || cfSyncControl.stopped) return Promise.resolve();
   if (cfSyncControl.held) return cfSyncControl.held;

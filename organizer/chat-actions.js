@@ -1,6 +1,6 @@
 // organizer/chat-actions.js
 // The organizer's download, move and remove actions on a chat of this login.
-// Globals: checkExportFileExists, downloadSingleChat, showChatMenu, showMoveChatModal, ownFolderOfView,
+// Globals: checkExportFileExists, folderRefusalText, downloadSingleChat, showChatMenu, showMoveChatModal, ownFolderOfView,
 //          reopenCurrentFolder, moveChat, deleteChat
 // Depends on: organizer/app.js (folders, saveData, refreshView), organizer/accounts.js (viewFolders), organizer/folders.js (openFolder),
 //             organizer/chats.js (renderChatList), lib/export-files.js (checkExportExists), lib/chat-markdown.js (generateExportFilename,
@@ -13,12 +13,23 @@ async function checkExportFileExists(chatId, chatTitle) {
   return await checkExportExists(filename);
 }
 
+// A data folder without access in plain words, as the claude.ai notices put it (content/cf-disk.js), or null for any
+// other failure. res: an answer that may carry the folder check's refusal code and the folder's name.
+function folderRefusalText(res) {
+  const code = res && res.code;
+  if (code === 'no-folder') return 'No data folder is chosen yet. Choose one in Claude Folders settings.';
+  if (code === 'permission') return `Claude Folders needs your permission to use ${res.folderName || 'your data folder'}. Turn on Allow on every visit in the Data folder section of Claude Folders settings.`;
+  if (code === 'unreadable') return 'Claude Folders can\'t open your data folder right now. You can choose it again in Claude Folders settings.';
+  return null;
+}
+
 // The background asks the offscreen writer to fetch and save this one chat. The folder worker writes the file, and
 // this page records it: the offscreen writer has no chrome.storage. The chat's own organization is sent with it, and
 // without one the worker uses the organization of the last claude.ai page (lib/folder-ops.js handleExportChatById).
-// Resolves to { success } or { success: false, error }.
+// Resolves to { success } or { success: false, error, text }: error for the console, text in plain words for the page.
 async function downloadSingleChat(chatId, chatTitle) {
   const chat = folders.flatMap(f => f.chats || []).find(c => c.id === chatId);
+  const retry = 'This chat couldn\'t be downloaded right now. Please try again in a moment.';
   try {
     const response = await chrome.runtime.sendMessage({
       action: 'exportChatById',
@@ -27,15 +38,15 @@ async function downloadSingleChat(chatId, chatTitle) {
       orgId: (chat && chat.orgId) || null
     });
     if (!response || !response.success) {
-      const error = (response && response.error) || 'the background answered nothing';
-      console.log('[ORGANIZER] Not downloaded:', chatTitle, '-', error);
-      return { success: false, error };
+      const error = (response && response.error) || 'no answer';
+      console.log('[ORGANIZER] Not downloaded:', chatTitle, error);
+      return { success: false, error, text: folderRefusalText(response) || retry };
     }
-    await recordExports([{ chatId, filename: response.filename, mark: response.mark, format: EXPORT_FORMAT }]);
+    await recordExports([{ chatId, filename: response.filename, mark: response.mark, format: response.format || EXPORT_FORMAT }]);
     return { success: true };
   } catch (e) {
-    console.log('[ORGANIZER] Not downloaded:', chatTitle, '-', e.message);
-    return { success: false, error: e.message };
+    console.log('[ORGANIZER] Not downloaded:', chatTitle, e.message);
+    return { success: false, error: e.message, text: retry };
   }
 }
 function showChatMenu(btn, chatId) {

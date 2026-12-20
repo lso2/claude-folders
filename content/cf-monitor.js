@@ -237,7 +237,8 @@ async function cfRefreshSyncBar() {
     note.hidden = true;
     return;
   }
-  note.textContent = cfIsFolderRefusal(access) ? cfFolderAccessMessage(access) : 'Folder access not read: ' + access.error;
+  if (!cfIsFolderRefusal(access)) console.log('[MONITOR] Folder access not read:', access.error);
+  note.textContent = cfIsFolderRefusal(access) ? cfFolderAccessMessage(access) : 'Claude Folders can\'t check your data folder right now.';
   note.hidden = false;
 }
 

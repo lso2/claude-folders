@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Claude Folders",
-  "version": "1.7.2",
+  "version": "1.8.0",
   "description": "Organize your Claude conversations into folders",
   "permissions": [
     "storage",
@@ -23,17 +23,13 @@
         "https://claude.ai/*"
       ],
       "js": [
-        "content/cf-claude-store.js"
-      ],
-      "run_at": "document_start",
-      "world": "MAIN"
-    },
-    {
-      "matches": [
-        "https://claude.ai/*"
-      ],
-      "js": [
+        "lib/file-refs.js",
+        "lib/file-names.js",
         "lib/chat-markdown.js",
+        "lib/chat-blocks.js",
+        "lib/chat-files.js",
+        "lib/cowork-files.js",
+        "lib/file-save.js",
         "lib/cowork-api.js",
         "lib/cowork-markdown.js",
         "lib/cowork-export.js",
@@ -82,6 +78,7 @@
         "content/cf-url-watch.js",
         "content/cf-export-records.js",
         "content/cf-disk.js",
+        "content/cf-export-files.js",
         "content/cf-reveal.js",
         "content/cf-export.js",
         "content/cf-export-state.js",
@@ -107,6 +104,8 @@
         "content/cf-import.js",
         "content/cf-import-record.js",
         "content/cf-import-controls.js",
+        "lib/zip-store.js",
+        "content/cf-import-files.js",
         "content/cf-cowork-import.js",
         "content/cf-migrate-source.js",
         "content/cf-migrate.js",

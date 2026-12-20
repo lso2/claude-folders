@@ -65,6 +65,10 @@ async function runContentSearch(term) {
   if (found === null) return;
   setContentSearchProgress(null, null, true);
   contentSearchState.index = found;
+  // The status line words a failure and the files not read plainly (organizer/content-status.js). Their reasons are
+  // logged here, once per search.
+  if (!found.success) console.log('[SEARCH] The exports were not searched:', found.code || 'no code', found.error || 'no reason');
+  else if (found.unread) console.log('[SEARCH] Export files not read:', found.unread, 'The first reason:', found.firstError);
   if (found.success) {
     contentSearchState.matched = new Set(found.matched);
     contentSearchState.rows = contentSearchRows(parts, contentSearchState.matched);
@@ -159,7 +163,8 @@ async function contentReadExport(filename) {
   return cfHostReadExport(filename);
 }
 
-// Snippets of the listed rows, one export read at a time. A newer search stops the reading.
+// Snippets of the listed rows, one export read at a time. A newer search stops the reading. An export that was not
+// read gets a plain line, and its reason goes to the console.
 async function fillContentSnippets(seq) {
   const cells = Array.from(document.querySelectorAll('#contentSearchList .content-search-snippet[data-file]:not([data-read])'));
   for (const cell of cells) {
@@ -167,7 +172,12 @@ async function fillContentSnippets(seq) {
     const res = await contentReadExport(cell.dataset.file);
     if (seq !== contentSearchSeq) return;
     cell.dataset.read = '1';
-    cell.innerHTML = res.success ? contentSnippetHtml(res.content, contentSearchState.parts) : esc(`The export was not read: ${res.error}`);
+    if (res.success) {
+      cell.innerHTML = contentSnippetHtml(res.content, contentSearchState.parts);
+    } else {
+      console.log('[SEARCH] The export was not read:', cell.dataset.file, res.error);
+      cell.textContent = 'This export couldn\'t be read right now.';
+    }
   }
 }
 

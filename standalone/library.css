@@ -20,6 +20,11 @@
   display: none;
 }
 
+/* While a chat is shown, its place holds the access step (library-host.js cfHostLoadChat) */
+.cf-chat-open .library-access {
+  display: none;
+}
+
 .library-access-btn {
   margin-left: auto;
   padding: 7px 14px;

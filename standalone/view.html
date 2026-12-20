@@ -3,20 +3,14 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Offline View</title>
-    <link rel="stylesheet" href="color-variants.css">
-    <link rel="stylesheet" href="export-page.css">
+    <title>Claude Folders</title>
+    <!-- A link saved before 1.8.0 opened view.html?chat=<id>. The library shows that chat in place at index.html?chat=<id>. -->
+    <script>
+        var cfChatId = new URLSearchParams(location.search).get('chat');
+        location.replace('index.html' + (cfChatId ? '?chat=' + encodeURIComponent(cfChatId) : ''));
+    </script>
 </head>
 <body>
-    <main class="export-problem"><p>Reading the chat...</p></main>
-    <script src="data.js"></script>
-    <script src="color-variants.js"></script>
-    <script src="library-color.js"></script>
-    <script src="chat-markdown.js"></script>
-    <script src="library-files.js"></script>
-    <script src="html-escape.js"></script>
-    <script src="export-render.js"></script>
-    <script src="export-page.js"></script>
-    <script src="view.js"></script>
+    <p><a href="index.html">Claude Folders library</a></p>
 </body>
 </html>

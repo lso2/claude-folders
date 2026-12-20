@@ -124,7 +124,8 @@ async function renderSettingsLog() {
     document.getElementById('logOlder').disabled = settingsLogPage === pages - 1;
     document.getElementById('logOldest').disabled = settingsLogPage === pages - 1;
   } catch (e) {
-    count.textContent = `The log was not read: ${e.message}`;
+    console.log('[LOG] The log was not read:', e.message);
+    count.textContent = 'The log couldn\'t be read right now. Please try again in a moment.';
     return;
   }
   if (!log.entries.length) {
@@ -194,7 +195,8 @@ async function onSettingsLogClear() {
     settingsLogPage = 0;
     settingsLogKinds.clear();
   } catch (e) {
-    document.getElementById('logCount').textContent = `The log was not cleared: ${e.message}`;
+    console.log('[LOG] The log was not cleared:', e.message);
+    document.getElementById('logCount').textContent = 'The log wasn\'t cleared. Please try again.';
   }
 }
 

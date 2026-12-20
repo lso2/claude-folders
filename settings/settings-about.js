@@ -13,16 +13,18 @@ function settingsAboutItem(list, term, value) {
   list.append(dt, dd);
 }
 
+// A value that was not read shows "Not available right now", and its reason goes to the console
 async function renderAboutSection() {
   const version = chrome.runtime.getManifest().version;
   document.getElementById('aboutLine').textContent = `Version ${version}`;
   document.getElementById('footerName').textContent = `Claude Folders v${version}`;
-  let build;
+  let build = 'Not available right now';
   try {
     const answer = await chrome.runtime.sendMessage({ action: 'backgroundBuild' });
-    build = (answer && answer.build) || `no build number (${(answer && answer.error) || 'empty answer'})`;
+    if (answer && answer.build) build = answer.build;
+    else console.log('[SETTINGS] The build number was not read:', (answer && answer.error) || 'no answer');
   } catch (e) {
-    build = `no answer: ${e.message}`;
+    console.log('[SETTINGS] The build number was not read:', e.message);
   }
   let reload = 'none recorded';
   try {
@@ -30,7 +32,8 @@ async function renderAboutSection() {
     const last = stored[CF_BUILD_RELOAD_KEY];
     if (last) reload = `${settingsTime(last.at)}, ${last.by} ${last.pair}`;
   } catch (e) {
-    reload = `not read: ${e.message}`;
+    console.log('[SETTINGS] The last update reload was not read:', e.message);
+    reload = 'Not available right now';
   }
   const list = document.getElementById('aboutList');
   list.replaceChildren();

@@ -3,7 +3,8 @@
 // Globals: CHART_COLORS, setAnalyticsPressed, showAnalyticsView, hideAnalyticsView, toggleAnalyticsView,
 //          getCategoryData, renderAnalytics,
 //          renderDonutChart, renderAnalyticsLegend, renderAnalyticsStats, renderAnalyticsBreakdown
-// Depends on: organizer/accounts.js (viewFolders, the folders the account view shows)
+// Depends on: organizer/accounts.js (viewFolders, the folders the account view shows), organizer/chat-view.js (closeChatView),
+//             organizer/page-history.js (notePageView)
 // Notes: docs/notes/organizer/analytics.js.md
 
 const CHART_COLORS = ['#d97706', '#0891b2', '#7c3aed', '#059669', '#dc2626', '#2563eb', '#c026d3', '#ea580c'];
@@ -17,12 +18,14 @@ function setAnalyticsPressed(on) {
 }
 
 function showAnalyticsView() {
+  closeChatView();
   document.getElementById('folderListView')?.classList.add('hidden');
   document.getElementById('folderDetailView')?.classList.add('hidden');
   document.getElementById('analyticsView')?.classList.remove('hidden');
   document.getElementById('searchArea').hidden = true;
   setAnalyticsPressed(true);
   renderAnalytics();
+  notePageView();
 }
 
 function hideAnalyticsView() {
@@ -30,6 +33,7 @@ function hideAnalyticsView() {
   document.getElementById('folderListView')?.classList.remove('hidden');
   document.getElementById('searchArea').hidden = false;
   setAnalyticsPressed(false);
+  notePageView();
 }
 
 // Analytics in the top bar opens the analytics page, and clicking it again there returns to the folder list

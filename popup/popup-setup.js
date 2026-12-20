@@ -33,7 +33,11 @@ async function cfChooseFolderInPopup() {
   try {
     result = await chooseDataFolder();
   } catch (error) {
-    if (error.name !== 'AbortError') cfPageAlert('Data folder not chosen', `${error.name}: ${error.message}`);
+    // A canceled folder dialog shows nothing
+    if (error.name !== 'AbortError') {
+      console.log('[POPUP] The data folder was not chosen:', error.name, error.message);
+      cfPageAlert('Data folder not chosen', 'The folder couldn\'t be chosen right now. Please try again.');
+    }
     return;
   }
   console.log('[POPUP] Picked', result.folderName);

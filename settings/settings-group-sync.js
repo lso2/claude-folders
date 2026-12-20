@@ -22,7 +22,8 @@ async function onGroupSyncChange() {
     await chrome.storage.local.set({ [GROUP_FOLDER_SYNC_KEY]: on });
     settingsShowResult(result, 'Saved.', false);
   } catch (e) {
-    settingsShowResult(result, `${e.name}: ${e.message}`, true);
+    console.log('[SETTINGS] Claude groups setting not saved:', e.message);
+    settingsShowResult(result, 'This setting wasn\'t saved. Please try again.', true);
   }
 }
 

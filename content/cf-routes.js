@@ -24,8 +24,8 @@ function cfOnConversationPage() {
   return !!cfConversationRef();
 }
 
-// The header's title control, then a Claude Code page's title, then an h1, then the document title without
-// Claude's suffix. A Cowork title control also holds the linked computer's status after its h2.
+// The header's title control, then a Claude Code page's title, then the document title without Claude's suffix.
+// A Cowork title control also holds the linked computer's status after its h2.
 function cfCurrentChatTitle() {
   const split = document.querySelector('[data-testid="chat-title-split"]')
     || document.querySelector('[data-testid="session-title-split"]')
@@ -34,10 +34,7 @@ function cfCurrentChatTitle() {
   const fromHeader = cfStripGlyphs(titleEl && titleEl.textContent);
   if (fromHeader) return fromHeader;
 
-  const heading = document.querySelector('h1');
-  const fromHeading = cfStripGlyphs(heading && heading.textContent);
-  if (fromHeading) return fromHeading;
-
-  const fromDocument = cfStripGlyphs(document.title).replace(/\s*[-–]\s*Claude$/, '');
-  return fromDocument || 'Untitled';
+  // The tab title is "<chat name> - Claude". A chat page's first h1 read "Claude" (measured 2026-12-19).
+  const fromDocument = cfStripGlyphs(document.title).replace(/\s*-\s*Claude$/, '');
+  return fromDocument && fromDocument !== 'Claude' ? fromDocument : 'Untitled';
 }

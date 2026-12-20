@@ -21,20 +21,21 @@ function settingsOrgList(orgs) {
   }).join(', ');
 }
 
+// The reasons of a listing or a file that was not read go to the console
 async function renderAccountsSection() {
   const status = document.getElementById('accountsStatus');
   const table = document.getElementById('accountsTable');
   const filesTable = document.getElementById('filesTable');
   const filesStatus = document.getElementById('filesStatus');
-  let answer;
+  let answer = null;
   try {
     answer = await chrome.runtime.sendMessage({ action: 'listAccounts', withFolders: false });
   } catch (e) {
-    status.textContent = `The accounts were not listed: ${e.message}`;
-    return;
+    answer = { success: false, error: e.message };
   }
   if (!answer || !answer.success) {
-    status.textContent = `The accounts were not listed: ${(answer && answer.error) || 'the background answered nothing'}`;
+    console.log('[SETTINGS] The accounts were not listed:', (answer && answer.error) || 'no answer');
+    status.textContent = 'The accounts couldn\'t be listed right now. Please try again in a moment.';
     return;
   }
 
@@ -54,7 +55,8 @@ async function renderAccountsSection() {
 
   const files = answer.files || [];
   if (answer.folderError) {
-    filesStatus.textContent = `The data files were not read: ${answer.folderError}`;
+    console.log('[SETTINGS] The account data files were not read:', answer.folderError);
+    filesStatus.textContent = 'The account data files couldn\'t be read right now. Please try again in a moment.';
   } else {
     const where = answer.folderName ? `"${answer.folderName}"` : 'the data folder';
     filesStatus.textContent = `${files.length} account data file${files.length === 1 ? '' : 's'} in ${where}.`;
@@ -63,7 +65,10 @@ async function renderAccountsSection() {
   filesBody.replaceChildren(...files.map(f => {
     const account = accounts.find(a => a.key === f.key);
     let owner = account ? settingsAccountLabel(account) : 'Folders saved before account slots. Every chat in it is also in another account listed above.';
-    if (f.error) owner = `Not read: ${f.error}`;
+    if (f.error) {
+      console.log('[SETTINGS] Account data file not read:', f.name, f.error);
+      owner = 'This file couldn\'t be read right now.';
+    }
     return settingsRow([f.name, owner, { text: settingsBytes(f.size), className: 'num' }, settingsTime(f.lastModified)]);
   }));
   filesTable.hidden = !files.length;
@@ -92,6 +97,7 @@ async function onAccountViewChange(e) {
       ? "Saved. The Folders panel opens on all accounts' folders."
       : "Saved. The Folders panel opens on the signed-in login's folders.", false);
   } catch (err) {
-    settingsShowResult(result, `${err.name}: ${err.message}`, true);
+    console.log('[SETTINGS] The account view default was not saved:', err.message);
+    settingsShowResult(result, 'This choice wasn\'t saved. Please try again.', true);
   }
 }

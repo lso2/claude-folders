@@ -20,12 +20,14 @@ const CF_ORGANIZE_REPLY_WAIT_MS = 10 * 60 * 1000;
 async function cfSendOrganizeRequest(input, prompt) {
   cfNotifyAction('organize', 'Sending the organize request to Claude.', []);
   if (!await cfSendWhenReady(CF_ORGANIZE_SEND_WAIT_MS, input, prompt)) {
-    cfNotifyAction('organize', `The organize request was not sent: for ${CF_ORGANIZE_SEND_WAIT_MS / 1000} seconds, the send button was missing or disabled, or the message box did not show the request. The request is in the message box for sending by hand, and Claude's answer can be pasted into Apply Claude's Response in the Folders panel.`, [], true);
+    console.log('[ORGANIZE] The request was not sent within', CF_ORGANIZE_SEND_WAIT_MS / 1000, 'seconds: the send button was missing or disabled, or the message box did not show the request');
+    cfNotifyAction('organize', 'The organize request is in the message box. Send it, then paste Claude\'s answer into Apply Claude\'s Response in the Folders panel.', [], true);
     return;
   }
   const chatId = await cfWaitForNewConversation(CF_ORGANIZE_SEND_WAIT_MS);
   if (!chatId) {
-    cfNotifyAction('organize', `The page address did not change to a new chat within ${CF_ORGANIZE_SEND_WAIT_MS / 1000} seconds of sending. Claude's answer can be pasted into Apply Claude's Response in the Folders panel.`, [], true);
+    console.log('[ORGANIZE] The page address did not change to a new chat within', CF_ORGANIZE_SEND_WAIT_MS / 1000, 'seconds of sending');
+    cfNotifyAction('organize', 'When Claude finishes answering, paste the answer into Apply Claude\'s Response in the Folders panel.', [], true);
     return;
   }
   sessionStorage.setItem(CF_ORGANIZE_AUTO_KEY, chatId);
@@ -48,7 +50,7 @@ async function cfResumeOrganizeAuto() {
 async function cfFinishOrganizeAuto(chatId) {
   cfNotifyAction('organize', 'Claude is answering the organize request. The preview of the folders is shown here when the answer is finished.', []);
   if (!await cfWaitForReplyDone(CF_ORGANIZE_REPLY_WAIT_MS)) {
-    cfNotifyAction('organize', `Claude's answer was not finished within ${CF_ORGANIZE_REPLY_WAIT_MS / 60000} minutes.`, [
+    cfNotifyAction('organize', `Claude is still answering after ${CF_ORGANIZE_REPLY_WAIT_MS / 60000} minutes.`, [
       { label: 'Read the answer now', primary: true, onClick: () => cfOpenOrganizeAnswer(chatId) }
     ], true);
     return;
@@ -63,7 +65,8 @@ async function cfOpenOrganizeAnswer(chatId) {
   try {
     text = await cfOrganizeReplyText(chatId);
   } catch (e) {
-    cfNotifyAction('organize', `Claude's answer was not read from chat ${chatId}: ${e.message}`, [], true);
+    console.log('[ORGANIZE] The answer was not read from chat', chatId + ':', e.message);
+    cfNotifyAction('organize', 'Copy Claude\'s answer from this chat and paste it into Apply Claude\'s Response in the Folders panel.', [], true);
     return;
   }
   cfClearNotice('organize');

@@ -2,6 +2,44 @@
 
 All notable changes to Claude Folders.
 
+## 1.8.0
+
+**Exports**
+
+- Pasted text is kept in each export as a collapsed card where it was pasted.
+- Pasted images, images Claude showed, artifacts, uploads and the files on Claude's computer are saved beside each export.
+- Each export links its saved images and files at the places they appeared in the chat.
+- Thinking, tool calls, tool results and every other part of a chat are kept in the export.
+- Cowork exports save the images and files attached or sent in the session.
+- Fixed exports named "Claude" when exported from the chat page.
+
+**View Offline**
+
+- View Offline shows the chat as an HTML chat with collapsible messages.
+- Claude's process and code blocks start collapsed.
+- Images show in the chat and open in a viewer with zoom.
+- A Files section lists every file saved with the chat.
+- View Offline opens the chat inside the organizer and the offline library.
+- The sidebar shows the chat's outline and the other chats in its folders and groups.
+
+**Chat pages**
+
+- Each export gets an HTML chat page in the chats folder that opens in a browser without the extension.
+- Exports already in the folder get chat pages too.
+
+**Import from another account**
+
+- The Reconstruct request attaches the chat's saved images, files, artifacts and pasted text with its transcript.
+
+**Groups**
+
+- Fixed the Groups pane not loading groups.
+- Changes made in the Groups pane show in Claude's sidebar right away.
+
+**Messages**
+
+- Notices and results use plain wording with no technical details.
+
 ## 1.7.2
 
 **Sync**
@@ -602,32 +640,32 @@ Claude rebuilt its sidebar and chat header without the elements this extension a
 **Importing**
 
 - The conversation list is read from Claude's web endpoint, the same one the site and the exporter already use.
-- A sync reads every organization on the login it can reach, not only whichever one is active, so the total no longer changes when you switch accounts.
+- A sync reads every organization on the login it can reach, not only the active one.
 - Each chat records the organization it came from, and each organization keeps its own coverage watermark.
 - A chat belonging to one of the other organizations on the login carries a short label in the folders panel, so it is not indistinguishable from a chat in the organization you are signed into.
 - The folders panel has an account filter. Chips list each account with its chat count, selections persist per account, and folder counts, chat lists, paging and the analytics chart all follow the filter.
-- Chat records carry the full timestamp the endpoint reports rather than a date inferred from relative wording.
+- Chat records carry the full timestamp the endpoint reports.
 - A sync that already has contiguous history reads back one month past its watermark and stops, and requires three consecutive pages with nothing unimported before it does, so a gap in older history is still reached.
 - Syncing runs from any Claude page and reuses the open Claude tab instead of opening a second one.
 - The rendered page is read only when the endpoint is unreachable. That path covers about thirty rows, because Claude's list pins its scroll container at the bottom without loading more, so it now stops there and reports the count instead of scrolling indefinitely.
-- The page-reading fallback matches load-more controls exactly, so the word "Folders" is no longer treated as one.
+- Fixed the page-reading fallback treating the word "Folders" as a load-more control.
 
 **Exporting**
 
 - The export check reads the folder once per sync and matches on chat id, so a renamed chat is not written twice.
 - Export failures report their reason instead of being counted as empty chats.
 - A chat is fetched from the organization that owns it. Asking the active organization for another organization's chat answers 404, which is what stopped chats from the other accounts on the login from exporting.
-- A chat stored before organizations were recorded is looked up across the readable organizations once, and the answer is reused. A 403 triggers the same lookup as a 404, because a stored organization id from another login is refused rather than missing.
+- A chat stored before organizations were recorded is looked up across the readable organizations once, and the answer is reused. A 403 triggers the same lookup as a 404.
 - A conversation still refused after that is re-requested with a plainer query, dropping tool rendering and then rendering mode. All three shapes return the same messages, so this recovers a transcript instead of losing one.
 - A refusal names the organization it was refused by, so the reason identifies where to look.
 - Chats with no messages are reported on their own line and not repeated in the reason tally.
-- A stored chat the account no longer has is recorded once and reported as "no longer on the account", rather than retried and counted as a failure on every sync.
+- A stored chat missing from the account is recorded once and reported in the sync's result.
 - The sync summary lists each organization and its conversation count, because Claude's own list page shows only the active organization.
 - The sync summary reports the account total, the failure reasons, and any chats that could not be written to disk.
 
 **Storage**
 
-- Each signed-in account writes its own `data.<account>.json`, so two accounts sharing one data folder no longer overwrite each other.
+- Each signed-in account has its own `data.<account>.json` in a shared data folder.
 
 **Monitor**
 
@@ -636,7 +674,7 @@ Claude rebuilt its sidebar and chat header without the elements this extension a
 
 **Progress readout**
 
-- The sync readout no longer blurs while counting. Its box was sized by `min-width`, so it grew with each message and a transform-centred box re-centred on every count, and the proportional digits changed width as the number climbed. The box is a fixed width, the text clips instead of stretching it, and the digits are tabular. The update rate, the message, and the position are unchanged.
+- Fixed the sync readout blurring while counting.
 
 **Internal**
 

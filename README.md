@@ -113,7 +113,7 @@ View the walkthrough video on YouTube:
 - [Export says folder access is needed](#export-says-folder-access-is-needed)
 - [Brave: no data folder can be selected](#brave-no-data-folder-can-be-selected)
 - [Export showing "empty chats"](#export-showing-empty-chats)
-- [Offline view shows "File not found"](#offline-view-shows-file-not-found)
+- [View Offline shows "Export not opened" or "No export yet"](#view-offline-shows-export-not-opened-or-no-export-yet)
 
 </details>
 
@@ -172,7 +172,7 @@ Or download and extract the ZIP file.
 2. Click any folder to view its chats
 3. Use the search bar to find folders, and chats by title or exported text
 4. Click **View Chat** to open in Claude.ai
-5. Click **View Offline** to read the markdown export
+5. Click **View Offline** to read the chat with its images and files, offline
 6. Click **Download** to save the markdown file
 
 ### Folders Panel
@@ -260,7 +260,7 @@ Or download and extract the ZIP file.
 
 - Each Claude login has its own folders, in its own `data.<account>.json` in the same data folder
 - The account dropdown in the Folders panel, the popup, and the organizer shows **All accounts** or one account
-- Click **Import from another account** under the account dropdown to start that account's chats as new chats in this one, each with its export attached. The progress bar has **Pause**, **Resume**, and **Stop**
+- Click **Import from another account** under the account dropdown to start that account's chats as new chats in this one, each with its export attached. With the **Reconstruct** request, the chat's saved images and files are attached too. The progress bar has **Pause**, **Resume**, and **Stop**
 - The imported chats are filed in folders of the same names, or in new folders of those names
 
 ### Offline Library
@@ -269,7 +269,8 @@ Or download and extract the ZIP file.
 
 - Open `index.html` in the data folder for a library of your folders and exported chats, with no extension needed
 - On the first visit, click **Choose folder** and pick the data folder. On later visits, click **Allow reading**
-- In the organizer, click **View Offline** on a chat to read its export in its own tab
+- In the organizer or the library, click **View Offline** on a chat to read it in place, with collapsible messages, Claude's process and code collapsed, its images in a zoom viewer, and its outline in the sidebar
+- Double-click a chat's `.html` page in the `chats` folder to read it in a browser without the extension. The `.md` file beside it opens in any markdown viewer
 
 ### Analytics
 
@@ -308,10 +309,12 @@ Your-Data-Folder/
 ├── data.<account>.json  # One file per Claude login, so accounts sharing a folder stay separate
 ├── data.js              # Same data for the standalone offline viewer
 ├── index.html           # Offline library page, with app.js, styles.css, chat-markdown.js, library-files.js and html-escape.js
-├── view.html            # One chat of the library, with view.js, export-render.js, export-page.js and export-page.css
-├── chats/               # Exported markdown files
-│   ├── a1b2c3d4_Chat_Title_Here.md
-│   ├── e5f6g7h8_Another_Chat.md
+├── chat-page.js         # The chat pages' script, with the view's scripts and styles copied beside it
+├── view.html            # Forwarding page for library links saved before 1.8.0
+├── chats/               # Exported chats
+│   ├── a1b2c3d4_Chat_Title_Here.md       # The chat as markdown
+│   ├── a1b2c3d4_Chat_Title_Here.html     # The chat page, opened in a browser
+│   ├── a1b2c3d4_Chat_Title_Here_files/   # Images and files saved with the chat
 │   └── ...
 ```
 
@@ -462,9 +465,9 @@ Claude's response here...
 - Some conversations may have no messages (opened but never used)
 - These are skipped automatically and are not an error
 
-### Offline view shows "File not found"
-- The chat hasn't been exported yet
-- Run a sync or click Download first
+### View Offline shows "Export not opened" or "No export yet"
+- The chat has no export in the data folder yet
+- Run a sync, or click **Download** on the chat in the organizer
 
 ## Contributing
 

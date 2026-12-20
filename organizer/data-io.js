@@ -29,7 +29,8 @@ function exportData() {
   navigator.clipboard.writeText(json).then(() => {
     cfPageNotice('The chat list is copied. Paste it into a Claude chat to organize it. A copy was downloaded as a file too.');
   }).catch((e) => {
-    cfPageNotice(`The chat list was not copied: ${e.message}. It was downloaded as a file.`, true);
+    console.log('[ORGANIZER] The chat list was not copied:', e.message);
+    cfPageNotice('The chat list couldn\'t be copied. It was downloaded as a file.', true);
   });
   
   const blob = new Blob([json], { type: 'application/json' });
@@ -77,8 +78,9 @@ function showImportModal() {
     try {
       data = JSON.parse(modal.querySelector('#importDataTextarea').value.trim());
     } catch (e) {
-      // The pasted text stays in the box for correcting
-      errorBox.textContent = 'The pasted text is not valid JSON: ' + e.message;
+      // The pasted text stays in the box for correcting. The parse error goes to the console.
+      console.log('[ORGANIZER] The pasted folders were not read:', e.message);
+      errorBox.textContent = 'The pasted text couldn\'t be read as JSON. Paste Claude\'s whole answer and try again.';
       errorBox.hidden = false;
       return;
     }

@@ -6,11 +6,12 @@
 //             content/cf-export-state.js (cfOnExportRecorded)
 // Notes: docs/notes/content/cf-export-records.js.md
 
-// details: { filename, mark } of the file just written by this build, in EXPORT_FORMAT. The file is on
-// disk whether or not its record was written, and the page's export button shows that file.
+// details: { filename, mark, format } of the file just written by this build. format is EXPORT_FORMAT unless given: an
+// export with a file not saved is recorded in the format before it (content/cf-export-files.js). The file is on disk
+// whether or not its record was written, and the page's export button shows that file.
 async function markChatAsExported(chatId, details) {
   try {
-    await recordExports([{ chatId, filename: details && details.filename, mark: details && details.mark, format: EXPORT_FORMAT }]);
+    await recordExports([{ chatId, filename: details && details.filename, mark: details && details.mark, format: (details && details.format) || EXPORT_FORMAT }]);
   } catch (e) {
     console.log('[EXPORT] Failed to mark as exported:', e.message);
   }

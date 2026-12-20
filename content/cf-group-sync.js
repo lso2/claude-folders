@@ -1,6 +1,6 @@
 // content/cf-group-sync.js
 // Syncs Claude's sidebar groups and their linked folders from a claude.ai tab: sends the groups saved on the server to
-// the background, and sends the group changes that folder edits queued to Claude's sidebar store.
+// the background, and writes the group changes that folder edits queued to Claude's saved groups.
 // Globals: CF_GROUP_READ_GAP_MS, CF_GROUP_READ_EVERY_MS, CF_GROUPS_PENDING_KEY, cfGroupLinkOn, cfGroupsReadAt,
 //          cfGroupSyncRunning, cfGroupPushesWaiting, cfGroupTitlesRead, cfGroupMemberTitles, cfPageGroupEditsUnsaved,
 //          cfReportGroups, cfGroupPushEdit, cfApplyGroupPushes, cfReportSavedGroups, cfSyncGroupsNow, cfStartGroupSync
@@ -100,8 +100,8 @@ async function cfApplyGroupPushes(orgId) {
   if (!ops.length) return null;
   const store = await cfChangeGroups(orgId, current => ops.map(op => cfGroupPushEdit(current, op)).filter(Boolean));
   await chrome.runtime.sendMessage({ action: 'groupPushesApplied', seqs: ops.map(op => op.seq) });
-  console.log('[GROUPS] Sent', store.applied, 'of', ops.length, 'queued group changes to Claude\'s sidebar store');
-  if (store.left.length) console.log('[GROUPS]', store.left.length, 'queued group changes left out: their groups are not in Claude\'s store');
+  console.log('[GROUPS] Wrote', store.applied, 'of', ops.length, 'queued group changes to Claude\'s saved groups');
+  if (store.left.length) console.log('[GROUPS]', store.left.length, 'queued group changes left out: their groups are not in Claude\'s saved groups');
   return store.applied ? store : null;
 }
 

@@ -1,12 +1,14 @@
 // content/cf-export.js
 // Exports the chat, shared chat or Cowork session open in this tab.
-// Globals: CF_SPIN_ICON, cfSetButtonBusy, cfExportTarget, cfPageExportClick, handleExportCurrentChat,
+// Globals: CF_EXPORT_RETRY_TEXT, CF_SPIN_ICON, cfSetButtonBusy, cfExportTarget, cfPageExportClick, handleExportCurrentChat,
 //          handleExportCoworkPage, cfShareProjectName, handleExportSharePage
 // Depends on: lib/chat-exporter.js, lib/share-snapshots.js, lib/chat-markdown.js,
-//             lib/cowork-export.js, content/cf-disk.js, content/cf-notify.js, content/cf-reveal.js,
+//             lib/cowork-export.js, content/cf-disk.js, content/cf-export-files.js, content/cf-notify.js, content/cf-reveal.js,
 //             content/cf-export-state.js
 // Notes: docs/notes/content/cf-export.js.md
 
+// The notice of an export that did not finish. The reason goes to the console.
+const CF_EXPORT_RETRY_TEXT = 'This export didn\'t finish. Please try again in a moment.';
 const CF_SPIN_ICON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="spin"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>';
 
 // Returns the function that puts the button back the way it was
@@ -49,20 +51,24 @@ async function cfPageExportClick(btn, ref) {
 
 async function handleExportCurrentChat(btn, overwrite) {
   if (!window.chatExporter) {
-    showNotification('Export module not loaded', true);
+    console.log('[EXPORT] window.chatExporter is not on this page');
+    showNotification('Export isn\'t ready on this page yet. Reload the page and try again.', true);
     return;
   }
   const restore = cfSetButtonBusy(btn, 'Exporting...');
   try {
     const result = await window.chatExporter.exportCurrentChat();
     if (!result.success) {
-      showNotification('Export failed: ' + result.error, true);
+      console.log('[EXPORT] Chat not exported:', result.error);
+      showNotification(CF_EXPORT_RETRY_TEXT, true);
       return;
     }
     const filename = await cfExportTarget(currentChatId, overwrite, result.filename);
-    cfReportSave(await cfSaveExport(filename, result.markdown, currentChatId, result.mark));
+    const out = await cfSaveExportFiles(filename, result.markdown, result.files);
+    cfReportSave(await cfSaveExport(filename, out.markdown, currentChatId, result.mark, out.format));
   } catch (e) {
-    showNotification('Export error: ' + e.message, true);
+    console.log('[EXPORT] Chat not exported:', e.message);
+    showNotification(CF_EXPORT_RETRY_TEXT, true);
   } finally {
     restore();
   }
@@ -76,13 +82,16 @@ async function handleExportCoworkPage(btn, sessionId, overwrite) {
     const orgId = await window.chatExporter.getActiveOrganizationId();
     const result = await exportCoworkSession(sessionId, null, orgId);
     if (!result.success) {
-      showNotification('Export failed: ' + result.error, true);
+      console.log('[EXPORT] Session not exported:', result.error);
+      showNotification(CF_EXPORT_RETRY_TEXT, true);
       return;
     }
     const filename = await cfExportTarget(sessionId, overwrite, result.filename);
-    cfReportSave(await cfSaveExport(filename, result.markdown, sessionId, result.mark));
+    const out = await cfSaveExportFiles(filename, result.markdown, result.files);
+    cfReportSave(await cfSaveExport(filename, out.markdown, sessionId, result.mark, out.format));
   } catch (e) {
-    showNotification('Export failed: ' + e.message, true);
+    console.log('[EXPORT] Session not exported:', e.message);
+    showNotification(CF_EXPORT_RETRY_TEXT, true);
   } finally {
     restore();
   }
@@ -110,7 +119,8 @@ async function handleExportSharePage(btn, snapshotId) {
     const filename = generateExportFilename(snapshotId, snapshot.snapshot_name);
     cfReportSave(await cfSaveExport(filename, markdown, null));
   } catch (e) {
-    showNotification('Export failed: ' + e.message, true);
+    console.log('[EXPORT] Shared chat not exported:', e.message);
+    showNotification(CF_EXPORT_RETRY_TEXT, true);
   } finally {
     restore();
   }

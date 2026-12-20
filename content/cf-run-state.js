@@ -4,7 +4,7 @@
 // Depends on: lib/storage-keys.js (RUN_STATE_KEY)
 // Notes: docs/notes/content/cf-run-state.js.md
 
-// Progress is stored at most this often. The start and the result are stored at once.
+// Progress is stored at most this often. The start and the result are stored immediately.
 const CF_RUN_WRITE_MS = 300;
 let cfRunState = null;
 let cfRunStateTimer = null;

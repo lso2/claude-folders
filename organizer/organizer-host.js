@@ -1,13 +1,13 @@
 // organizer/organizer-host.js
 // Connects the organizer modules shared with the offline library to the extension. standalone/library-host.js has the same names.
 // Globals: CF_HOST_MISSING_EXPORT, cfHostChatMenu, cfHostExportFolder, cfHostListAccounts, cfHostReadAccountView,
-//          cfHostStoreAccountView, cfHostImportAccount, cfHostExportedChats, cfHostOpenChat, cfHostMissingExport,
+//          cfHostStoreAccountView, cfHostImportAccount, cfHostExportedChats, cfHostOpenChat, cfHostLoadChat, cfHostMissingExport,
 //          cfHostIndexStep, cfHostReadExport, cfHostExportFileUrl, cfHostExportChat, cfHostHelperReady,
 //          cfHostRevealExport, cfHostOpenFolderAccess, cfHostCheckExports
 // Depends on: background.js (listAccounts, listExports, indexExports, checkExports, readExportFile, helperStatus, revealExport),
-//             organizer/viewer.js, organizer/chat-actions.js, organizer/run-start.js, organizer/accounts.js,
+//             organizer/viewer.js, organizer/chat-view.js, organizer/chat-actions.js, organizer/run-start.js, organizer/accounts.js,
 //             organizer/content-index.js, organizer/content-search.js, lib/folder-access.js, lib/account-view-store.js,
-//             lib/chat-markdown.js, lib/export-state.js, lib/storage-keys.js
+//             lib/chat-markdown.js, lib/export-state.js, lib/storage-keys.js, lib/page-dialog.js (cfPageNotice)
 // Notes: docs/notes/organizer/organizer-host.js.md
 
 // A chat of this login with no export file offers Download (cfHostMissingExport)
@@ -62,7 +62,8 @@ cfWatchAccountView(() => organizerCurrentKey, (view) => {
 
 // The files in the data folder's chats folder hold every account's exports. A chat of another account
 // has an export there and no record in this browser's storage.
-// Returns { prefixes: Set of lowercase id prefixes, exportedAt: Map of chat id to its last export time in ms }.
+// Returns { prefixes: Set of lowercase id prefixes, exportedAt: Map of chat id to its last export time in ms, listed:
+// true when the chats folder was listed }.
 async function cfHostExportedChats() {
   const prefixes = new Set();
   const exportedAt = new Map();
@@ -92,25 +93,33 @@ async function cfHostExportedChats() {
   } catch (e) {
     console.log('[ORGANIZER] The export records were not read:', e.message);
   }
-  return { prefixes, exportedAt };
+  return { prefixes, exportedAt, listed: !!(listed && listed.success) };
 }
 
-// View offline on a chat with an export
+// View offline on a chat with an export shows the chat in this page (organizer/chat-view.js)
 function cfHostOpenChat(chatId, title) {
-  openMarkdownViewer(chatId, title);
+  showChatView(chatId, title);
 }
 
-// Download on a chat with no export: the background exports it. Resolves true once the file is written.
+// The chat view's read of a chat's export through the background (organizer/viewer.js)
+function cfHostLoadChat(chatId, title) {
+  return readChatExport(chatId, title);
+}
+
+// Download on a chat with no export: the background exports it. Resolves true once the file is written. A download
+// that failed shows its plain words in a notice (organizer/chat-actions.js downloadSingleChat).
 async function cfHostMissingExport(btn, chatId, title) {
   btn.disabled = true;
   btn.textContent = 'DOWNLOADING...';
-  if ((await downloadSingleChat(chatId, title)).success) {
+  const res = await downloadSingleChat(chatId, title);
+  if (res.success) {
     btn.classList.remove('download-btn');
     btn.textContent = 'VIEW OFFLINE';
     btn.disabled = false;
     return true;
   }
-  btn.textContent = 'FAILED';
+  btn.textContent = 'NOT DOWNLOADED';
+  cfPageNotice(res.text, true);
   setTimeout(() => { btn.textContent = CF_HOST_MISSING_EXPORT.label; btn.disabled = false; }, 2000);
   return false;
 }
@@ -148,7 +157,7 @@ async function cfHostReadExport(filename) {
 // The organizer has no path on disk for the data folder: its rows have no file link (standalone/library-host.js has one)
 const cfHostExportFileUrl = null;
 
-// Download on a search row of this login's chat with no export: { success } or { success: false, error }
+// Download on a search row of this login's chat with no export: { success } or { success: false, error, text }
 function cfHostExportChat(chatId, title) {
   return downloadSingleChat(chatId, title);
 }

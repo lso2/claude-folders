@@ -23,7 +23,8 @@ async function askClaudeToOrganize(auto) {
     opened = { success: false, error: e.message };
   }
   if (!opened || !opened.success) {
-    showNotification('The tab for the organize request was not opened: ' + ((opened && opened.error) || 'the background answered nothing'), true);
+    console.log('[ORGANIZE] The tab for the organize request was not opened:', (opened && opened.error) || 'the background answered nothing');
+    showNotification('The organize tab couldn\'t open. Please try again in a moment.', true);
     return;
   }
   console.log('[ORGANIZE] Request with', request.analysis.totalChats, 'titles sent to tab', opened.tabId, auto === true ? 'to send and read' : 'to paste');

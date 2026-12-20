@@ -154,7 +154,12 @@ function setupEventListeners() {
   });
   
   document.getElementById('openOrganizerBtn')?.addEventListener('click', async () => {
-    await chrome.runtime.sendMessage({ action: 'openOrganizer' });
+    try {
+      await chrome.runtime.sendMessage({ action: 'openOrganizer' });
+    } catch (e) {
+      console.log('[POPUP] The organizer was not opened:', e.message);
+      cfPageAlert('Organizer not opened', 'The organizer couldn\'t open right now. Please try again in a moment.');
+    }
   });
   
   document.getElementById('editCategoriesBtn')?.addEventListener('click', showEditCategoriesModal);

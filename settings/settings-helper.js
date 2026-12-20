@@ -1,27 +1,29 @@
 // settings/settings-helper.js
 // The settings page's Claude Folders Helper section: whether the helper answers and finds the data folder.
-// Globals: CF_HOST_FORBIDDEN, renderHelperSection
+// Globals: CF_HOST_FORBIDDEN, CF_HOST_NOT_FOUND, renderHelperSection
 // Depends on: lib/helper-host.js (the helperStatus answer)
 // Notes: docs/notes/settings/settings-helper.js.md
 
-// Chrome's runtime.lastError text for a helper whose host manifest does not list this extension
+// Chrome's runtime.lastError texts for a helper whose host manifest does not list this extension, and for a helper
+// that is not registered at all
 const CF_HOST_FORBIDDEN = 'Access to the specified native messaging host is forbidden.';
+const CF_HOST_NOT_FOUND = 'Specified native messaging host not found.';
 
-// fresh asks the helper again and skips the background's one-minute reuse of a ready answer
+// fresh asks the helper again and skips the background's one-minute reuse of a ready answer. The section shows plain
+// states, and the browser's or the background's own text goes to the console.
 async function renderHelperSection(fresh) {
   const status = document.getElementById('helperStatus');
   const hint = document.getElementById('helperHint');
   hint.hidden = true;
   status.textContent = 'Checking the helper...';
-  let answer;
+  let answer = null;
   try {
     answer = await chrome.runtime.sendMessage({ action: 'helperStatus', fresh: !!fresh });
   } catch (e) {
-    status.textContent = `The background did not answer: ${e.message}`;
-    return;
+    console.log('[SETTINGS] The helper state was not read:', e.message);
   }
   if (!answer) {
-    status.textContent = 'The background answered nothing.';
+    status.textContent = 'Not available right now. Click Check again in a moment.';
     return;
   }
   if (answer.ready) {
@@ -33,12 +35,22 @@ async function renderHelperSection(fresh) {
     return;
   }
   if (answer.installed === null) {
-    status.textContent = `Not asked: ${answer.error}`;
+    console.log('[SETTINGS] The helper was not asked:', answer.error);
+    status.textContent = answer.noFolder
+      ? 'Not checked yet. The helper is checked once a data folder is chosen.'
+      : 'Not available right now. Click Check again in a moment.';
     return;
   }
-  status.textContent = `Not available. The browser reported: ${answer.error}`;
+  console.log('[SETTINGS] The helper did not answer:', answer.error);
+  if (answer.error === CF_HOST_FORBIDDEN) {
+    status.textContent = 'Installed, but not set up for this copy of Claude Folders.';
+    hint.textContent = 'Running the helper setup again sets it up for this copy.';
+  } else if (answer.error === CF_HOST_NOT_FOUND) {
+    status.textContent = 'Not installed.';
+    hint.textContent = 'The helper setup from the GitHub releases page installs it on Windows. Without it, saved file names are plain text and an exported chat shows Export.';
+  } else {
+    status.textContent = 'Not available right now. Click Check again in a moment.';
+    return;
+  }
   hint.hidden = false;
-  hint.textContent = answer.error === CF_HOST_FORBIDDEN
-    ? `The helper is installed without this extension's ID (${chrome.runtime.id}). Running the helper setup again registers it.`
-    : 'The helper setup from the GitHub releases page installs it on Windows. Without it, saved file names are plain text and an exported chat shows Export.';
 }

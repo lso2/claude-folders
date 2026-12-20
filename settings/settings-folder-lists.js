@@ -11,7 +11,8 @@ async function openOrganizerAction(action) {
     await chrome.tabs.create({ url: chrome.runtime.getURL(`organizer/index.html?action=${action}`) });
     settingsShowResult(result, '', false);
   } catch (e) {
-    settingsShowResult(result, `The organizer did not open: ${e.message}`, true);
+    console.log('[SETTINGS] The organizer was not opened:', e.message);
+    settingsShowResult(result, 'The organizer couldn\'t open right now. Please try again in a moment.', true);
   }
 }
 

@@ -47,11 +47,25 @@ function showApplyCategoriesModal() {
   overlay.querySelector('.modal-cancel').addEventListener('click', () => overlay.remove());
   overlay.addEventListener('click', (e) => { if (e.target === overlay) overlay.remove(); });
 
+  // Each known reason for no preview has its own words. Anything else is logged, and the text asks for another try.
   previewBtn.addEventListener('click', async () => {
+    if (!textarea.value.trim()) {
+      statsDiv.textContent = 'Paste Claude\'s answer in the box, then click Preview Categories.';
+      return;
+    }
+    let json;
     try {
-      const json = cfParseOrganizeJson(textarea.value);
-      if (allChats.length === 0) throw new Error('there are no chats in the folders. Run a sync first.');
-
+      json = cfParseOrganizeJson(textarea.value);
+    } catch (e) {
+      console.log('[POPUP] Organize answer not read:', e.message);
+      statsDiv.textContent = 'Claude Folders couldn\'t find a folder list in this text. Paste Claude\'s whole answer and preview it again.';
+      return;
+    }
+    if (allChats.length === 0) {
+      statsDiv.textContent = 'There are no chats in the folders yet. Run a sync first.';
+      return;
+    }
+    try {
       // The numbers in Claude's answer resolve through the index stored by the last request
       const key = await popupOrganizeIndexKey();
       const index = (await chrome.storage.local.get(key))[key] || [];
@@ -74,7 +88,8 @@ function showApplyCategoriesModal() {
       applyBtn.style.cursor = 'pointer';
       applyBtn.style.opacity = '1';
     } catch (e) {
-      statsDiv.innerHTML = `<strong>Not previewed:</strong> ${esc(e.message)}`;
+      console.log('[POPUP] Not previewed:', e.message);
+      statsDiv.textContent = 'The preview couldn\'t be made right now. Please try again in a moment.';
     }
   });
 
@@ -86,7 +101,14 @@ function showApplyCategoriesModal() {
     categories = previewResult.categories;
     allChats = [];
     folders.forEach(f => { if (f.chats) allChats.push(...f.chats); });
-    await saveData();
+    // A change the background did not take keeps the modal open for another Apply & Save
+    if (!await saveData()) {
+      console.log('[POPUP] The organized folders were not saved');
+      applyBtn.textContent = 'Apply & Save';
+      applyBtn.disabled = false;
+      cfPageNotice('The folders weren\'t saved. Please try again.', true);
+      return;
+    }
     overlay.remove();
     renderCategoryFilters();
     renderFolders();

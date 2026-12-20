@@ -39,7 +39,8 @@ function showContentIndexProgress(stage, done, total) {
   setContentSearchStage(stage === 'load' ? `Loading the search index: ${files}` : `Reading the chat exports for search: ${files}`, done, total);
 }
 
-// The count of chats listed, with the step of the search while it runs, its failure, or the export files not read
+// The count of chats listed, with the step of the search while it runs, its failure, or the export files not read.
+// A failure and the files not read are put in plain words. Their reasons are logged by organizer/content-search.js.
 function renderContentSearchStatus() {
   const state = contentSearchState;
   if (!state) return;
@@ -53,9 +54,12 @@ function renderContentSearchStatus() {
   // Without folder access the folder button is beside the count, and the status shows the count alone
   const blocked = failed && ['no-folder', 'permission', 'unreadable'].includes(index.code);
   document.getElementById('contentSearchAccess').hidden = !blocked;
+  const notSearched = failed && index.code === 'unsupported'
+    ? 'This browser can\'t search the chat exports from a page opened from disk.'
+    : 'The chat exports couldn\'t be searched right now. Search again in a moment.';
   if (blocked) status.textContent = titleOnly;
   else if (!index) status.textContent = `${titleOnly}. ${state.stage || 'Reading the chat exports for search...'}`;
-  else if (failed) status.textContent = `${titleOnly}. The exports were not searched: ${index.error}`;
-  else if (index.unread) status.textContent = `${count}. ${index.unread.toLocaleString()} export ${index.unread === 1 ? 'file was' : 'files were'} not read: ${index.firstError}`;
+  else if (failed) status.textContent = `${titleOnly}. ${notSearched}`;
+  else if (index.unread) status.textContent = `${count}. ${index.unread.toLocaleString()} export ${index.unread === 1 ? 'file' : 'files'} couldn't be read.`;
   else status.textContent = count;
 }

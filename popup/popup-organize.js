@@ -20,7 +20,13 @@ async function askClaudeToOrganize(auto) {
     return;
   }
   const request = cfBuildOrganizePrompt(allChats);
-  await chrome.storage.local.set({ [await popupOrganizeIndexKey()]: request.index });
+  try {
+    await chrome.storage.local.set({ [await popupOrganizeIndexKey()]: request.index });
+  } catch (e) {
+    console.log('[POPUP] The organize index was not stored:', e.message);
+    cfPageAlert('Organize request not opened', 'The organize tab couldn\'t open right now. Please try again in a moment.');
+    return;
+  }
   let opened = null;
   try {
     opened = await chrome.runtime.sendMessage({ action: 'startOrganizePrompt', prompt: request.prompt, auto: auto === true });
@@ -28,6 +34,7 @@ async function askClaudeToOrganize(auto) {
     opened = { success: false, error: e.message };
   }
   if (!opened || !opened.success) {
-    cfPageAlert('Organize request not opened', 'The tab for the organize request was not opened: ' + ((opened && opened.error) || 'the background answered nothing'));
+    console.log('[POPUP] The organize tab was not opened:', (opened && opened.error) || 'no answer');
+    cfPageAlert('Organize request not opened', 'The organize tab couldn\'t open right now. Please try again in a moment.');
   }
 }

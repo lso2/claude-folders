@@ -5,8 +5,8 @@
 //             (cfOrganizeIndexKey), content/cf-notify.js, content/cf-text.js (cfEscapeHtml), content/cf-panel.js
 // Notes: docs/notes/content/cf-organize-modal.js.md
 
-// prefill: Claude's answer read from the page by the one-click organize (content/cf-organize-auto.js). It is
-// previewed at once, and Apply & Save stays a click of the person's.
+// prefill: Claude's answer read from the page by the one-click organize (content/cf-organize-auto.js). The preview
+// shows it immediately, and saving takes the person's click on Apply & Save.
 async function showApplyCategoriesModal(prefill) {
   const fromPage = typeof prefill === 'string';
   // The numbers in Claude's answer resolve through the index stored by the last request, which can
@@ -65,7 +65,8 @@ async function showApplyCategoriesModal(prefill) {
       applyBtn.disabled = false;
       applyBtn.classList.add('ready');
     } catch (e) {
-      statsDiv.innerHTML = `<strong>Not previewed:</strong> ${cfEscapeHtml(e.message)}`;
+      console.log('[ORGANIZE] Not previewed:', e.message);
+      statsDiv.textContent = 'This text has no folder list in it. Paste Claude\'s whole answer and preview it again.';
       applyBtn.disabled = true;
     }
   });
@@ -96,7 +97,7 @@ async function showApplyCategoriesModal(prefill) {
       if (panel) renderPanelContent(panel);
     } catch (e) {
       console.log('[ORGANIZE] Apply failed:', e.message);
-      showNotification('The categories were not saved: ' + e.message, true);
+      showNotification('The folders weren\'t saved. Please try again.', true);
       applyBtn.textContent = 'Apply & Save';
       applyBtn.disabled = false;
     }

@@ -19,42 +19,20 @@ const PAGES = ['popup/popup.html', 'organizer/index.html', 'organizer/export-vie
 const NODE_TOOLS = ['tools/check-project.js'];
 // standalone/data.js is written into the user's data folder at runtime, never shipped
 const RUNTIME_GENERATED = ['standalone/data.js'];
-// lib/data-file.js copies these shipped files beside the standalone viewer at runtime
-const RUNTIME_COPIES = {
-  'standalone/chat-markdown.js': 'lib/chat-markdown.js',
-  'standalone/page-dialog.js': 'lib/page-dialog.js',
-  'standalone/html-escape.js': 'lib/html-escape.js',
-  'standalone/export-render.js': 'lib/export-render.js',
-  'standalone/export-page.js': 'lib/export-page.js',
-  'standalone/color-variants.js': 'lib/color-variants.js',
-  'standalone/select-size.js': 'lib/select-size.js',
-  'standalone/storage-keys.js': 'lib/storage-keys.js',
-  'standalone/sidebar-layout.js': 'lib/sidebar-layout.js',
-  'standalone/search-words.js': 'lib/search-words.js',
-  'standalone/search-store.js': 'lib/search-store.js',
-  'standalone/search-index.js': 'lib/search-index.js',
-  'standalone/search-check.js': 'lib/search-check.js',
-  'standalone/account-view.js': 'lib/account-view.js',
-  'standalone/account-entries.js': 'lib/account-entries.js',
-  'standalone/account-file-list.js': 'lib/account-file-list.js',
-  'standalone/accounts.js': 'organizer/accounts.js',
-  'standalone/folders.js': 'organizer/folders.js',
-  'standalone/chats.js': 'organizer/chats.js',
-  'standalone/chat-rows.js': 'organizer/chat-rows.js',
-  'standalone/chat-sort.js': 'organizer/chat-sort.js',
-  'standalone/home-views.js': 'organizer/home-views.js',
-  'standalone/analytics.js': 'organizer/analytics.js',
-  'standalone/content-index.js': 'organizer/content-index.js',
-  'standalone/content-match.js': 'organizer/content-match.js',
-  'standalone/content-sort.js': 'organizer/content-sort.js',
-  'standalone/content-snippet.js': 'organizer/content-snippet.js',
-  'standalone/content-rows.js': 'organizer/content-rows.js',
-  'standalone/content-status.js': 'organizer/content-status.js',
-  'standalone/content-search.js': 'organizer/content-search.js',
-  'standalone/content-actions.js': 'organizer/content-actions.js',
-  'standalone/content-controls.js': 'organizer/content-controls.js',
-  'standalone/view-controls.js': 'organizer/view-controls.js'
-};
+// lib/data-file.js copies shipped files into the data folder at runtime, beside the offline library and the chat page
+// files. Its copy list, { name: '<data folder name>', path: '<repository path>' } entries, is read here.
+const COPY_SOURCE = 'lib/data-file.js';
+const COPY_LIST = new Map();
+for (const m of fs.readFileSync(path.join(ROOT, COPY_SOURCE), 'utf8').matchAll(/\{\s*name:\s*'([^']+)',\s*path:\s*'([^']+)'\s*\}/g)) {
+  COPY_LIST.set(m[1], m[2]);
+}
+// A library page loads a copy by its data folder name, standalone/<name> in the repository's terms
+const RUNTIME_COPIES = {};
+COPY_LIST.forEach((from, name) => { if (from !== `standalone/${name}`) RUNTIME_COPIES[`standalone/${name}`] = from; });
+// The pages opened from the data folder: every file they load must be in the copy list
+const LIBRARY_PAGES = ['standalone/index.html', 'standalone/view.html'];
+// standalone/chat-page.js loads the parts in its CF_CHAT_PAGE_PARTS array from the data folder
+const CHAT_PAGE_SCRIPT = 'standalone/chat-page.js';
 
 const problems = [];
 const report = (msg) => problems.push(msg);
@@ -140,6 +118,25 @@ const loadLists = {
 };
 PAGES.forEach(page => { loadLists[page] = pageScripts(page); });
 
+// The chat page files (chats/<name>.html, written at runtime) run standalone/chat-page.js, and it runs its parts
+let chatParts = [];
+try { chatParts = topLevelConst(CHAT_PAGE_SCRIPT, 'CF_CHAT_PAGE_PARTS') || []; } catch (e) { report(`${CHAT_PAGE_SCRIPT} does not parse: ${e.message}`); }
+if (!chatParts.length) report(`${CHAT_PAGE_SCRIPT} declares no CF_CHAT_PAGE_PARTS array`);
+const copyName = name => RUNTIME_GENERATED.includes(`standalone/${name}`) || COPY_LIST.has(name);
+chatParts.filter(name => typeof name === 'string' && !copyName(name)).forEach(name => report(`${CHAT_PAGE_SCRIPT} loads ${name}, which ${COPY_SOURCE} does not copy`));
+const chatScripts = chatParts.filter(name => typeof name === 'string' && name.endsWith('.js')).map(name => COPY_LIST.get(name) || `standalone/${name}`);
+loadLists['chat page files'] = [CHAT_PAGE_SCRIPT, ...chatScripts];
+if (!COPY_LIST.has(path.posix.basename(CHAT_PAGE_SCRIPT))) report(`${COPY_SOURCE} does not copy ${CHAT_PAGE_SCRIPT}`);
+
+// Every file in the copy list is shipped, and every file a library page loads is copied
+COPY_LIST.forEach((from, name) => { if (!fs.existsSync(path.join(ROOT, from))) report(`${COPY_SOURCE} copies ${from} as ${name}, and it does not exist`); });
+LIBRARY_PAGES.forEach(page => {
+  const html = fs.readFileSync(path.join(ROOT, page), 'utf8');
+  for (const m of html.matchAll(/<(?:script\s+src|link\s+rel="stylesheet"\s+href)="([^"]+)"/g)) {
+    if (!copyName(m[1])) report(`${page} loads ${m[1]}, which ${COPY_SOURCE} does not copy`);
+  }
+});
+
 const loaded = new Set(Object.values(loadLists).flat());
 const files = walk(ROOT, []);
 
@@ -186,6 +183,7 @@ manifest.content_scripts.forEach(cs => {
 Object.entries(contentWorlds).forEach(([world, list]) => checkWorld(`content scripts (${world} world)`, list));
 checkWorld('service worker', workerList);
 PAGES.forEach(page => checkWorld(page, loadLists[page].filter(f => !RUNTIME_GENERATED.includes(f))));
+checkWorld('chat page files', loadLists['chat page files'].filter(f => !RUNTIME_GENERATED.includes(f)));
 
 if (problems.length) {
   problems.forEach(p => console.log('FAIL', p));

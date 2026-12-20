@@ -17,7 +17,8 @@ function setPopupSyncBusy(busy) {
   });
 }
 
-// state: the run record content/cf-run-state.js stores, or null while the start is being sent
+// state: the run record content/cf-run-state.js stores, or null while the start is being sent. notStarted marks the
+// record startPopupSync draws when the start message failed.
 function renderPopupRun(state, startingText) {
   const pane = document.getElementById('runPane');
   const title = document.getElementById('runPaneTitle');
@@ -36,7 +37,7 @@ function renderPopupRun(state, startingText) {
     text.textContent = state.text;
     return;
   }
-  title.textContent = state.error ? `${kind} did not finish` : `${kind} finished`;
+  title.textContent = state.notStarted ? `${kind} did not start` : state.error ? `${kind} did not finish` : `${kind} finished`;
   text.textContent = state.error || '';
   cfRenderRunLines(list, state.lines, state.failures, state.sublines);
 }
@@ -48,7 +49,8 @@ function renderLastSync(state) {
 }
 
 // The sync runs in a claude.ai tab (lib/claude-tab.js). Its record arrives through storage.onChanged below.
-// force: every page of the conversation list is read and every export is written again.
+// force: every page of the conversation list is read and every export is written again. A failed start is logged
+// with its reason, and the pane shows plain words.
 async function startPopupSync(force) {
   setPopupSyncBusy(true);
   popupRunWatching = true;
@@ -62,7 +64,8 @@ async function startPopupSync(force) {
   if (!answer || !answer.success) {
     popupRunWatching = false;
     setPopupSyncBusy(false);
-    renderPopupRun({ run: 'sync', done: true, lines: [], error: 'The sync did not start: ' + ((answer && answer.error) || 'the background answered nothing') });
+    console.log('[POPUP] The sync was not started:', (answer && answer.error) || 'no answer');
+    renderPopupRun({ run: 'sync', done: true, notStarted: true, lines: [], error: 'The sync couldn\'t start right now. Please try again in a moment.' });
   }
 }
 

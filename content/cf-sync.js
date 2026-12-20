@@ -35,8 +35,8 @@ function cfRelativeToISODate(relativeDate) {
 }
 
 // How far past the newest conversation this account already holds an incremental
-// sync keeps reading, so a chat edited a few weeks after it was created is still
-// picked up rather than left behind the cutoff
+// sync keeps reading. A chat edited within this many days after it was created is
+// still read, inside the window.
 const CF_SYNC_OVERLAP_DAYS = 30;
 
 // Consecutive pages that must contain nothing unimported before an incremental
@@ -226,9 +226,8 @@ async function cfCreatedAtListed() {
 }
 
 // Collect conversations for this account. The list endpoint is authoritative and
-// returns real timestamps newest-first, so a run that already holds recent history
-// reads back one month past it and stops rather than walking to the first
-// conversation again. The rendered page is read only when the endpoint is
+// returns real timestamps newest-first. A run that already holds recent history
+// reads back one month past it and stops there, short of the first conversation. The rendered page is read only when the endpoint is
 // unreachable, and that path sees only the rows Claude has mounted.
 async function cfCollectAllChats(rootEl, onProgress, fullResync) {
   if (window.chatExporter?.listConversationsAllOrgs) {
@@ -338,17 +337,19 @@ async function scrapeRecentsPage(fullResync = false, auto = false, rewriteAll = 
   // A sync runs only with a writable data folder
   const access = await cfCheckWriteAccess();
   if (!access.ok && auto) {
-    cfNoteAutoResult(false, 'Skipped: the data folder cannot be written: ' + access.error);
+    console.log('[SCRAPER] Automatic sync skipped:', access.code, access.error);
+    cfNoteAutoResult(false, 'Skipped. ' + cfAccessProblemText(access));
     return;
   }
   if (!access.ok) {
-    console.log('[SCRAPER] Sync not started:', access.error);
+    console.log('[SCRAPER] Sync not started:', access.code, access.error);
+    const text = cfAccessProblemText(access);
     cfRunStart('sync', 'Checking folder access');
-    cfRunFinish([], [], 'The sync did not start: ' + access.error);
+    cfRunFinish([], [], text);
     if (cfIsFolderRefusal(access)) {
       cfPromptFolderAccess(access);
     } else {
-      showNotification('Sync stopped: ' + access.error, true);
+      showNotification(text, true);
     }
     return;
   }
@@ -372,9 +373,9 @@ async function scrapeRecentsPage(fullResync = false, auto = false, rewriteAll = 
   try {
     await cfRunSync(fullResync, auto, rewriteAll);
   } catch (e) {
-    // An exception ends the run with its own text, and the bar shows that text with Start
-    const text = `Sync stopped: ${e.name}: ${e.message}`;
-    console.log('[SCRAPER]', text);
+    // An exception ends the run. Its reason goes to the console, and the bar shows the plain text with Start.
+    console.log('[SCRAPER] Sync stopped by an exception:', `${e.name}: ${e.message}`);
+    const text = 'The sync stopped before it finished. Starting it again skips the chats already exported.';
     cfRunFinish([], [], text);
     if (auto) cfNoteAutoResult(true, text);
     cfShowSyncStopped(text);
@@ -422,7 +423,7 @@ async function cfRunSync(fullResync, auto, rewriteAll) {
   const scrapedChats = collected.filter(c => !existingIds.has(c.id));
   console.log('[SCRAPER] Collected', collected.length, 'chats via', source, '-', scrapedChats.length, 'new', stoppedEarly ? '(incremental)' : '(full)');
   if (source === 'dom') {
-    showNotification(`Read the page instead of the conversation list, so this run covers only the ${collected.length} rows Claude had rendered`, true);
+    showNotification(`This sync includes the ${collected.length} chats shown on this page.`, true);
   }
 
   // Send everything: background adds new chats and refreshes changed metadata, then writes the library's data.js
@@ -502,7 +503,8 @@ async function cfRunSync(fullResync, auto, rewriteAll) {
     cfShowSyncStopped(`Sync stopped: ${done}`);
     return;
   }
-  const accessError = accessNeeded ? `${outcome.aborted}. Allow on every visit is in the Data folder section of the settings page.` : null;
+  // aborted holds the folder message with its settings step (content/cf-export-run.js)
+  const accessError = accessNeeded ? outcome.aborted : null;
   cfRunFinish(summary.lines.concat(summary.details), outcome ? outcome.files : [], accessError, outcome ? outcome.failures : [], summary.sublines);
   if (!auto) {
     showSyncSuccessModal(summary, accessNeeded);

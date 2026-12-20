@@ -1,7 +1,8 @@
 // organizer/chat-rows.js
 // Draws chats as rows or cards with their View offline, Download and View chat buttons, for a folder and for the whole view.
 // Shared with the offline library. The page's host file answers what differs: export files, opening and missing exports.
-// Globals: exportedPrefixRun, exportedAtById, loadExportedPrefixes, markExportedPrefixesStale, chatRowHtml, renderChatRows
+// Globals: exportedPrefixRun, exportedAtById, exportedPrefixesListed, loadExportedPrefixes, markExportedPrefixesStale,
+//          chatRowHtml, renderChatRows
 // Depends on: lib/html-escape.js (esc, safeUrl), lib/chat-markdown.js (exportIdPrefix, formatStamp), the page's host file
 //             (cfHostExportedChats, cfHostOpenChat, cfHostMissingExport, cfHostChatMenu, CF_HOST_MISSING_EXPORT):
 //             organizer/organizer-host.js, or standalone/library-host.js in the library
@@ -11,12 +12,15 @@
 let exportedPrefixRun = null;
 // Chat id -> the time of its last export in ms, from the export records, for Sort by Export date (organizer/chat-sort.js)
 let exportedAtById = new Map();
+// False when the last listing could not read the chats folder: the prefixes then cover only the chats known otherwise
+let exportedPrefixesListed = true;
 
 // The lowercase id prefixes of the chats with an export file, and each chat's last export time (cfHostExportedChats)
 function loadExportedPrefixes() {
   if (!exportedPrefixRun) {
     exportedPrefixRun = cfHostExportedChats().then(found => {
       exportedAtById = found.exportedAt;
+      exportedPrefixesListed = found.listed !== false;
       return found.prefixes;
     });
   }
@@ -35,7 +39,7 @@ function chatRowHtml(item, hasExport, opts) {
   const other = !!chat.cfAccountLabel;
   // Another account's chat cannot be read from this login, so it has no Download button
   const offlineBtn = hasExport || !other ? `
-        <button class="view-offline-btn ${hasExport ? '' : 'download-btn'}" data-chat-id="${esc(chat.id)}" data-title="${esc(chat.title)}" title="${hasExport ? 'View exported markdown' : CF_HOST_MISSING_EXPORT.title}">
+        <button class="view-offline-btn ${hasExport ? '' : 'download-btn'}" data-chat-id="${esc(chat.id)}" data-title="${esc(chat.title)}" title="${hasExport ? 'View this chat offline' : CF_HOST_MISSING_EXPORT.title}">
           ${hasExport ? 'VIEW OFFLINE' : CF_HOST_MISSING_EXPORT.label}
         </button>` : '';
   const folderLabel = opts.showFolder && folder ? `<span class="chat-item-folder">${esc(folder.name)}</span>` : '';

@@ -159,7 +159,7 @@ async function cfDropChat(chat, target) {
     if (target.kind === 'section') await cfDropOnGroupName(chat, target);
   } catch (e) {
     console.log('[DRAG] Drop of', chat.id, 'not saved:', e.message);
-    showNotification('The chat was not moved: ' + e.message, true);
+    showNotification(`"${chat.title}" stayed where it was. Drop it again to move it.`);
   }
 }
 

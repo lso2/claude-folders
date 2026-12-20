@@ -115,7 +115,8 @@ async function cfImportSharePage(btn, snapshotId) {
     }
     await cfStartImportRun([item]);
   } catch (e) {
-    showNotification('Import failed: ' + e.message, true);
+    console.log('[IMPORT] Import not started:', e.message);
+    showNotification('The import couldn\'t start right now. Please try again in a moment.', true);
   } finally {
     restore();
   }
@@ -194,12 +195,14 @@ async function cfRunImportStep(queue) {
     if (!cfSelectSurface(source.surface)) throw new Error(`the ${surfaceName} option was not found in the composer`);
     composer = await cfComposerReady(10000);
     if (!composer) throw new Error(`the message composer disappeared after choosing ${surfaceName}`);
-    if (!await cfAttachFile(composer.file, source.filename, source.attachMarkdown)) throw new Error('no attachment thumbnail appeared within 20 seconds');
+    if (!await cfAttachFile(composer.file, source.filename, source.attachMarkdown, source.attachFiles)) throw new Error('no attachment thumbnail appeared within 20 seconds');
     if (!cfInsertPrompt(composer.input, source.prompt)) throw new Error("the composer's insertText command returned false");
 
     queue.stage = 'sending';
     await cfSaveImportQueue(queue);
-    if (!await cfSendWhenReady(60000, composer.input, source.prompt)) throw new Error('for 60 seconds, the send button was missing or disabled, or the message box did not show the request');
+    // The send button stays disabled while the attachments upload, and a full import's files take longer
+    const sendWaitMs = source.attachFiles && source.attachFiles.length ? 180000 : 60000;
+    if (!await cfSendWhenReady(sendWaitMs, composer.input, source.prompt)) throw new Error(`for ${sendWaitMs / 1000} seconds, the send button was missing or disabled, or the message box did not show the request`);
     const chatId = await cfWaitForNewConversation(60000);
     if (!chatId) throw new Error('the page address did not change to a new chat or Cowork task within 60 seconds of sending');
     const cowork = isCoworkSessionId(chatId);
@@ -230,7 +233,7 @@ async function cfRunImportStep(queue) {
         importedFrom: source.importedFrom
       }
     });
-    queue.results.push({ sourceId: source.sourceId, title: item.title, chatId });
+    queue.results.push({ sourceId: source.sourceId, title: item.title, chatId, filesUnread: source.filesUnread || 0 });
     await cfSaveImportQueue(queue);
     await cfFinishImportStep(queue);
   } catch (e) {
@@ -324,7 +327,10 @@ async function cfFinishImportRun(queue) {
   } else {
     message = `Imported ${done.length} of ${total} ${cfImportNoun(queue.items)}.`;
   }
-  if (failed.length) message += ` ${failed.length} failed: ${failed[0].title}: ${failed[0].error}`;
-  cfImportRunFinish([message], stopped ? 'stopped in the claude.ai tab' : null);
+  if (failed.length) message += ` ${failed.length} couldn't be imported this time. Starting the import again tries ${failed.length === 1 ? 'it' : 'them'} again.`;
+  // A file of a chat's files folder that was too large or not readable went without it (content/cf-import-files.js)
+  const unread = done.reduce((n, r) => n + (r.filesUnread || 0), 0);
+  if (unread) message += ` ${unread} of the chats' saved ${unread === 1 ? 'file' : 'files'} couldn't be attached.`;
+  cfImportRunFinish([message], stopped ? 'Stopped in the claude.ai tab.' : null);
   cfNotifyAction('import', message, [], failed.length > 0);
 }

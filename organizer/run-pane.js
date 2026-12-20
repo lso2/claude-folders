@@ -11,7 +11,8 @@ let organizerRunWatching = false;
 // True while the pane shows a finished run, which a click outside the pane closes
 let organizerRunDone = false;
 
-// state: the run record content/cf-run-state.js stores, or null while the start is being sent
+// state: the run record content/cf-run-state.js stores, or null while the start is being sent. notStarted marks the
+// record organizer/run-start.js draws when the start message failed.
 function renderOrganizerRun(state, startingText) {
   const pane = document.getElementById('runPane');
   const title = document.getElementById('runPaneTitle');
@@ -31,7 +32,7 @@ function renderOrganizerRun(state, startingText) {
     text.textContent = state.text;
     return;
   }
-  title.textContent = state.error ? `${kind} did not finish` : `${kind} finished`;
+  title.textContent = state.notStarted ? `${kind} did not start` : state.error ? `${kind} did not finish` : `${kind} finished`;
   text.textContent = state.error || '';
   cfRenderRunLines(list, state.lines, state.failures, state.sublines);
 }

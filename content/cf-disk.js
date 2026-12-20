@@ -1,7 +1,7 @@
 // content/cf-disk.js
 // Sends export files to the background writer. Without folder access, a save stops with a notice of the folder's state.
 // Globals: CF_FOLDER_REFUSALS, cfIsFolderRefusal, cfWriteExport, cfSaveExport, cfCheckWriteAccess, cfFolderAccessMessage,
-//          cfPromptFolderAccess, cfReportSave
+//          cfAccessProblemText, cfPromptFolderAccess, cfReportSave
 // Depends on: content/cf-notify.js, content/cf-export-records.js (markChatAsExported), content/cf-reveal.js (cfNotifySaved),
 //             background.js (saveExport, checkWriteAccess)
 // Notes: docs/notes/content/cf-disk.js.md
@@ -24,11 +24,11 @@ async function cfWriteExport(filename, content) {
 }
 
 // A missing folder or access is reported in a notice. The mark is the conversation's state at export
-// (lib/export-state.js).
-async function cfSaveExport(filename, content, chatId, mark) {
+// (lib/export-state.js), and format the one cfSaveExportFiles gave (content/cf-export-files.js).
+async function cfSaveExport(filename, content, chatId, mark, format) {
   const res = await cfWriteExport(filename, content);
   if (res.success) {
-    if (chatId) await markChatAsExported(chatId, { filename, mark });
+    if (chatId) await markChatAsExported(chatId, { filename, mark, format });
     return { saved: true, filename, chatId: chatId || null };
   }
   console.log('[EXPORT]', filename, 'not saved:', res.code, res.error);
@@ -61,11 +61,22 @@ async function cfCheckWriteAccess() {
   return { ok: true, folderName: res.folderName };
 }
 
-// The message for a folder refusal, shared by the notice, the sync bar and the sync result
+// The message for a folder refusal, shared by the notice, the sync bar and the sync result. The browser's reason for a
+// folder it could not open goes to the console.
 function cfFolderAccessMessage(refusal) {
-  if (refusal.code === 'no-folder') return 'No data folder.';
-  if (refusal.code === 'unreadable') return `Data folder not read: ${String(refusal.error || '').replace(/\.$/, '')}.`;
-  return `Data folder: ${refusal.folderName || '(no name)'}. Access: not allowed. Allow on every visit is in the Data folder section of the settings page.`;
+  if (refusal.code === 'no-folder') return 'Choose a data folder in Claude Folders settings to save your chats.';
+  if (refusal.code === 'unreadable') {
+    console.log('[EXPORT] The data folder was not opened:', refusal.error);
+    return 'Claude Folders can\'t open your data folder right now. You can choose it again in Claude Folders settings.';
+  }
+  return `Claude Folders needs your permission to save in ${refusal.folderName || 'your data folder'}. Turn on Allow on every visit in the Data folder section of Claude Folders settings.`;
+}
+
+// Any folder check that is not ok, in plain words. A check the background did not answer is logged here.
+function cfAccessProblemText(access) {
+  if (cfIsFolderRefusal(access)) return cfFolderAccessMessage(access);
+  console.log('[EXPORT] The data folder was not checked:', access.code, access.error);
+  return 'Claude Folders couldn\'t check your data folder just now. Please try again in a moment.';
 }
 
 function cfPromptFolderAccess(refusal) {
@@ -77,6 +88,7 @@ function cfReportSave(outcome) {
   if (outcome.saved) {
     cfNotifySaved(outcome.filename, outcome.chatId);
   } else if (!outcome.prompted) {
-    showNotification('Could not save: ' + (outcome.error || 'the writer returned no reason'), true);
+    console.log('[EXPORT] Not saved:', outcome.error || 'the writer returned no reason');
+    showNotification('This export wasn\'t saved. Please try again in a moment.', true);
   }
 }

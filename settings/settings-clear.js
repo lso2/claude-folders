@@ -18,16 +18,23 @@ const clearEls = {
 // The login the background holds as signed in: { label, folderCount, chatCount }
 let clearLogin = null;
 
+// A listing that failed keeps Clear folders disabled, and its reason goes to the console
 async function renderClearSection() {
   clearEls.confirm.hidden = true;
-  let answer;
+  let answer = null;
   try {
     answer = await chrome.runtime.sendMessage({ action: 'listAccounts', withFolders: false });
   } catch (e) {
-    clearEls.status.textContent = `The signed-in login was not read: ${e.message}`;
+    answer = { success: false, error: e.message };
+  }
+  if (!answer || !answer.success) {
+    console.log('[SETTINGS] The signed-in login was not read:', (answer && answer.error) || 'no answer');
+    clearLogin = null;
+    clearEls.status.textContent = 'The signed-in login couldn\'t be read right now. Please try again in a moment.';
+    clearEls.start.disabled = true;
     return;
   }
-  const current = answer && answer.success ? (answer.accounts || []).find(a => a.current) : null;
+  const current = (answer.accounts || []).find(a => a.current);
   if (!current) {
     clearLogin = null;
     clearEls.status.textContent = 'No login is signed in on claude.ai in this browser yet.';
@@ -56,12 +63,13 @@ async function onClearConfirm() {
   clearEls.yes.disabled = true;
   try {
     const answer = await chrome.runtime.sendMessage({ action: 'clearFolderData' });
-    if (!answer || !answer.success) throw new Error((answer && answer.error) || 'the background answered nothing');
+    if (!answer || !answer.success) throw new Error((answer && answer.error) || 'no answer');
     settingsShowResult(clearEls.result, answer.written
       ? 'Cleared. The data file in the data folder was written too.'
       : 'Cleared in this browser. The data folder was not written.', false);
   } catch (e) {
-    settingsShowResult(clearEls.result, `Not cleared: ${e.message}`, true);
+    console.log('[SETTINGS] The folders were not cleared:', e.message);
+    settingsShowResult(clearEls.result, 'The folders weren\'t cleared. Please try again in a moment.', true);
   } finally {
     clearEls.yes.disabled = false;
     await renderClearSection();

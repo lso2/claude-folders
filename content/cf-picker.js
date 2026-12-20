@@ -95,7 +95,8 @@ async function createFolderAndAssign(folderName, category) {
     await assignCurrentChatToFolder(folderId);
     showNotification('Folder created and chat added');
   } catch (error) {
-    showNotification('Error: ' + error.message, true);
+    console.log('[PICKER] Folder not created:', error.message);
+    showNotification('The folder wasn\'t created. Please try again.', true);
   }
 }
 
@@ -122,6 +123,7 @@ async function assignCurrentChatToFolder(folderId) {
     await loadData();
     showNotification('Added to folder');
   } catch (error) {
-    showNotification('Error: ' + error.message, true);
+    console.log('[PICKER] Chat not added to the folder:', error.message);
+    showNotification('This chat wasn\'t added to the folder. Please try again.', true);
   }
 }

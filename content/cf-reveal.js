@@ -36,7 +36,10 @@ async function cfRevealExport(chatId, filename) {
     cfClearNotice('reveal');
     return true;
   }
-  cfNotifyAction('reveal', `Could not open the folder: ${(res && res.error) || 'the response from the background was empty'}`, [], true);
+  console.log('[REVEAL] The folder was not opened:', (res && res.error) || 'the response from the background was empty');
+  cfNotifyAction('reveal', res && res.code === 'not-found'
+    ? 'This chat\'s export isn\'t in your data folder. Export it to save it there.'
+    : 'The folder couldn\'t be opened. Claude Folders Helper opens folders, and its setup is in Claude Folders settings.', [], true);
   // The helper's not-found answer means the export is missing from the data folder
   if (res && res.code === 'not-found') cfRefreshPageExportButton(true);
   return false;

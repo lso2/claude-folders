@@ -56,7 +56,8 @@ async function onAutoSyncChange() {
     await chrome.storage.local.set({ [AUTO_SYNC_KEY]: { enabled, minutes } });
     settingsShowResult(result, enabled ? `Saved. The sync runs every ${autoSyncLabel(minutes)}.` : 'Saved. Automatic sync is off.', false);
   } catch (e) {
-    settingsShowResult(result, `${e.name}: ${e.message}`, true);
+    console.log('[SETTINGS] Automatic sync setting not saved:', e.message);
+    settingsShowResult(result, 'This setting wasn\'t saved. Please try again.', true);
   }
 }
 
@@ -67,7 +68,8 @@ async function onHideNoticeChange() {
     await chrome.storage.local.set({ [HIDE_SYNC_NOTICE_KEY]: hide });
     settingsShowResult(result, hide ? 'Saved. The new chats notice is hidden while automatic sync is on.' : 'Saved. The new chats notice is shown.', false);
   } catch (e) {
-    settingsShowResult(result, `${e.name}: ${e.message}`, true);
+    console.log('[SETTINGS] New chats notice setting not saved:', e.message);
+    settingsShowResult(result, 'This setting wasn\'t saved. Please try again.', true);
   }
 }
 

@@ -1,7 +1,8 @@
 // content/cf-sync-summary.js
 // Words the result of a sync and shows it in the summary modal on Claude's page.
 // Globals: cfSyncSummaryLines, showSyncSuccessModal
-// Depends on: content/cf-text.js (cfEscapeHtml), lib/run-failures.js (cfRenderRunLines), content/cf-disk.js (cfFolderAccessMessage)
+// Depends on: content/cf-text.js (cfEscapeHtml), lib/run-failures.js (cfFailureLine, cfRenderRunLines),
+//             content/cf-disk.js (cfFolderAccessMessage)
 // Notes: docs/notes/content/cf-sync-summary.js.md
 
 // The same sentences go to the modal and to the run record the popup and organizer show (content/cf-sync.js).
@@ -29,17 +30,17 @@ function cfSyncSummaryLines(totalChats, scannedTotal, outcome, orgSummaries, cow
   if (result.otherOrgs > 0) lines.push(`${result.otherOrgs} in organizations this login cannot read`);
   // Chats another account holds left this login's folders in this run (lib/accounts.js releaseForeignChats)
   (result.releasedTo || []).forEach(a => lines.push(`${a.count} chat${a.count === 1 ? '' : 's'} of ${a.label} now listed only under that account`));
-  if (result.failed > 0) lines.push(`${result.failed} did not produce a file`);
-  if (libraryWritten === true) lines.push('Offline library data written (data.js)');
-  if (libraryWritten === false) lines.push('Offline library data was not written (data.js)');
+  if (result.failed > 0) lines.push(`${result.failed} not exported this time. The next sync tries ${result.failed === 1 ? 'it' : 'them'} again.`);
+  if (libraryWritten === true) lines.push('Offline library updated');
+  if (libraryWritten === false) lines.push('Offline library not updated this time');
 
   const details = orgLines.length > 1 ? orgLines.slice() : [];
-  // Stopped for folder access, the reason is the window's own message and the run record's error (content/cf-sync.js)
-  if (result.aborted && !result.access) details.push(`Exports were not written: ${result.aborted}`);
+  // Stopped for folder access, the reason is the window's own message and the run record's error (content/cf-sync.js).
+  // aborted and the reasons are plain sentences (content/cf-export-run.js).
+  if (result.aborted && !result.access) details.push(result.aborted);
   Array.from((result.reasons || new Map()).entries())
     .sort((a, b) => b[1] - a[1])
-    .slice(0, 4)
-    .forEach(([reason, count]) => details.push(`${count} x ${reason}`));
+    .forEach(([reason, count]) => details.push(cfFailureLine(count, reason)));
   return { lines, details, failures: result.failures || [], sublines };
 }
 

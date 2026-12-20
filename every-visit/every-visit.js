@@ -83,7 +83,8 @@ function evShowDone() {
 }
 
 // The background closes this page with the others and opens a new one (lib/setup-tabs.js cfReopenForEveryVisit). An
-// answer here means this page stayed open, and the allowed access with it.
+// answer here means this page stayed open, and the allowed access with it. The done state shows either way, and a
+// failed reopen is logged.
 async function evReopen() {
   evEls.ask.hidden = true;
   evEls.allow.hidden = true;
@@ -91,7 +92,7 @@ async function evReopen() {
   const answer = await reopenForEveryVisit();
   console.log('[EVERY VISIT] Reopen answer:', JSON.stringify(answer));
   evShowDone();
-  if (!answer.success) evShowResult(evEls.result, `Access allowed. The Claude Folders pages were not closed: ${answer.error}`, true);
+  if (!answer.success) console.log('[EVERY VISIT] The Claude Folders pages were not closed:', answer.error);
   await announceFolderAccess(evFolderName);
   await evRestoreTabs();
 }
@@ -129,8 +130,9 @@ async function evAsk() {
     evEls.folder.textContent = `Data folder: ${evFolderName}`;
     await evShowAnswer(result);
   } catch (e) {
+    console.log('[EVERY VISIT] Folder access was not allowed:', e.name, e.message);
     await evShowButton();
-    evShowResult(evEls.result, `Chrome's prompt was not shown: ${e.name}: ${e.message}`, true);
+    evShowResult(evEls.result, `Folder access couldn't be allowed right now. Click ${evEls.allow.textContent} to try again.`, true);
   } finally {
     evAsking = false;
   }
@@ -145,11 +147,16 @@ async function evTakeHandoff() {
   await evAsk();
 }
 
+// A start the background did not take is logged with its reason
 async function evSync() {
   const answer = await chrome.runtime.sendMessage({ action: 'startAutoScrape' })
     .catch(e => ({ success: false, error: e.message }));
-  if (answer && answer.success) evShowResult(evEls.syncResult, 'The sync started in a claude.ai tab. The progress bar there and the popup show its progress.', false);
-  else evShowResult(evEls.syncResult, 'The sync did not start: ' + ((answer && answer.error) || 'the background answered nothing'), true);
+  if (answer && answer.success) {
+    evShowResult(evEls.syncResult, 'The sync started in a claude.ai tab. The progress bar there and the popup show its progress.', false);
+    return;
+  }
+  console.log('[EVERY VISIT] The sync was not started:', (answer && answer.error) || 'no answer');
+  evShowResult(evEls.syncResult, 'The sync couldn\'t start right now. Please try again in a moment.', true);
 }
 
 // The page opened by the popup's notice waits for its message. Opened any other way, it shows its button on load.
@@ -160,7 +167,8 @@ async function evLoad() {
   try {
     handle = await loadFolderHandle();
   } catch (e) {
-    evEls.folder.textContent = `The data folder was not read: ${e.name}: ${e.message}`;
+    console.log('[EVERY VISIT] The data folder was not read:', e.name, e.message);
+    evEls.folder.textContent = 'Your data folder couldn\'t be read right now. Reload this page to try again.';
     return;
   }
   if (!handle) {
@@ -170,7 +178,13 @@ async function evLoad() {
   evFolderName = handle.name || '(no name)';
   evEls.folder.textContent = `Data folder: ${evFolderName}`;
   if (evHandoffTaken) return;
-  const permission = await handle.queryPermission({ mode: 'readwrite' });
+  let permission = 'prompt';
+  try {
+    permission = await handle.queryPermission({ mode: 'readwrite' });
+  } catch (e) {
+    // A stored folder that cannot be read is asked for again with the page's button
+    console.log('[EVERY VISIT] Access not read at load:', e.name, e.message);
+  }
   console.log('[EVERY VISIT] Access at load:', permission);
   if (evHandoffTaken) return;
   if (permission === 'granted') {

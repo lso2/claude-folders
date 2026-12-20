@@ -1,6 +1,6 @@
 // content/cf-groups-panel.js
 // The Groups flyout beside Claude's sidebar, listing Claude's sidebar groups with each group's chats expandable in place.
-// Globals: groupsPanelOpen, cfGroupsView, cfGroupsExpanded, CF_GROUP_MODES, CF_GROUP_CARET, CF_GROUP_PANE_ICON, toggleGroupsPanel,
+// Globals: groupsPanelOpen, CF_GROUPS_REREAD_MS, cfGroupsView, cfGroupsExpanded, CF_GROUP_MODES, CF_GROUP_CARET, CF_GROUP_PANE_ICON, toggleGroupsPanel,
 //          cfCloseGroupsPanel, closeGroupsPanelOnOutsideClick, cfLoadGroupsView, cfGroupMember, cfGroupShownKeys, cfGroupInlineHtml,
 //          cfGroupRowHtml, cfRenderGroupsPanel, cfSetGroupExpanded, cfWireGroupInline, cfNewGroupMode, cfWriteGroupEdit
 // Depends on: lib/claude-groups.js, content/cf-group-store.js, lib/chat-exporter.js, content/cf-text.js (cfStripGlyphs), content/cf-notify.js, content/cf-folder-pane.js
@@ -9,7 +9,10 @@
 // Notes: docs/notes/content/cf-groups-panel.js.md
 
 let groupsPanelOpen = false;
-// The groups as last read: { orgId, groups: [{ id, name, mode, ordered, keys }], error }
+// The wait after an edit before the panel reads the groups Claude's page saved again
+const CF_GROUPS_REREAD_MS = 1500;
+// The groups as last read: { orgId, groups: [{ id, name, mode, keys }], read }. read is false when the last read did not
+// finish, and the groups are then the ones read before.
 let cfGroupsView = null;
 // The groups whose chats are listed under their row, each with the number of chats shown
 const cfGroupsExpanded = new Map();
@@ -72,18 +75,18 @@ function closeGroupsPanelOnOutsideClick(e) {
   cfCloseGroupsPanel();
 }
 
-// Reads the groups Claude's sidebar shows for the organization this tab uses, then runs the folder link's sync
-// (content/cf-group-sync.js)
+// Reads the groups Claude saved for the organization this tab uses, then runs the folder link's sync
+// (content/cf-group-sync.js). The reason a read did not finish goes to the console.
 async function cfLoadGroupsView() {
   let orgId = null;
   try {
     orgId = await window.chatExporter.getActiveOrganizationId();
     const { store } = await cfReadGroupStore(orgId);
-    cfGroupsView = { orgId, groups: cfGroupsOfStore(store), error: null };
+    cfGroupsView = { orgId, groups: cfGroupsOfStore(store), read: true };
     cfSyncGroupsNow();
   } catch (e) {
     console.log('[GROUPS] Groups not read:', e.message);
-    cfGroupsView = { orgId, groups: (cfGroupsView && cfGroupsView.groups) || [], error: e.message };
+    cfGroupsView = { orgId, groups: (cfGroupsView && cfGroupsView.groups) || [], read: false };
   }
   return cfGroupsView;
 }
@@ -152,10 +155,11 @@ function cfRenderGroupsPanel(panel) {
   const scrollTop = panel.querySelector('.folders-panel-content')?.scrollTop || 0;
   const rowsOf = list => list.map(g => cfGroupRowHtml(g, paneGroupId)).join('');
   let body;
-  if (!view) body = '<div class="folders-empty"><p>Reading the groups...</p></div>';
-  else if (!view.groups.length && !view.error) body = '<div class="folders-empty"><p>No groups yet</p><p class="cf-groups-hint">New groups appear in Claude\'s sidebar.</p></div>';
+  if (!view) body = '<div class="folders-empty"><p>Loading your groups...</p></div>';
+  else if (!view.read && !view.groups.length) body = '<div class="folders-empty"><p>Click refresh to load your groups.</p></div>';
+  else if (!view.groups.length) body = '<div class="folders-empty"><p>No groups yet</p><p class="cf-groups-hint">New groups appear in Claude\'s sidebar.</p></div>';
   else {
-    body = view.error ? `<div class="cf-groups-error">Groups not read: ${cfEscapeHtml(view.error)}</div>` : '';
+    body = '';
     CF_GROUP_MODES.forEach(({ modes, label }) => {
       const list = view.groups.filter(g => modes.includes(g.mode || null));
       if (list.length) body += `<div class="folder-category-group"><div class="folder-category-header">${label}</div>${rowsOf(list)}</div>`;
@@ -247,23 +251,33 @@ function cfNewGroupMode() {
   return location.pathname.startsWith('/cowork') ? 'cowork' : 'chat';
 }
 
-// Sends one edit to Claude's sidebar store (content/cf-group-store.js): Claude's sidebar shows it at once, and Claude's
-// page saves it. The open panel draws the groups as edited, and the folder link follows them. plan(store) returns the
-// edits. Used by the panel, the pane and a chat dropped on a group (content/cf-drag.js). Returns true once sent.
+// Writes one edit to Claude's saved groups (content/cf-group-store.js), and Claude's page reads them again for its
+// sidebar. The open panel draws the groups as edited, and the folder link follows them. plan(store) returns the edits.
+// Used by the panel, the pane and a chat dropped on a group (content/cf-drag.js). Returns true once written.
+// The reason a change is not made goes to the console, and the notice says what the person can do.
 async function cfWriteGroupEdit(plan, doneText) {
   const busy = document.querySelector('.claude-groups-panel');
   if (busy) busy.classList.add('cf-groups-busy');
   try {
     const orgId = (cfGroupsView && cfGroupsView.orgId) || await window.chatExporter.getActiveOrganizationId();
     const store = await cfChangeGroups(orgId, plan);
-    cfGroupsView = { orgId, groups: cfGroupsOfStore(store), error: null };
-    if (store.left.length) throw new Error('the group is not in Claude\'s groups');
+    cfGroupsView = { orgId, groups: cfGroupsOfStore(store), read: true };
+    if (store.left.length) {
+      console.log('[GROUPS] Group change left out: its group is not in Claude\'s groups', JSON.stringify(store.left));
+      showNotification('That group isn\'t in Claude\'s sidebar.');
+      return false;
+    }
     cfReportGroups(orgId, store);
     showNotification(doneText);
+    // Claude's page reads the edit from the server and saves its own copy, which also holds its computer-run sessions
+    setTimeout(() => cfLoadGroupsView().then(() => {
+      const open = document.querySelector('.claude-groups-panel');
+      if (open) cfRenderGroupsPanel(open);
+    }), CF_GROUPS_REREAD_MS);
     return true;
   } catch (e) {
     console.log('[GROUPS] Group change not saved:', e.message);
-    showNotification('The group change was not saved: ' + e.message, true);
+    showNotification('You can make this change in Claude\'s sidebar.');
     return false;
   } finally {
     if (busy) busy.classList.remove('cf-groups-busy');

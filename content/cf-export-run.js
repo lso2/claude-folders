@@ -1,12 +1,24 @@
 // content/cf-export-run.js
 // Exports a list of stored chats to the data folder for folder, popup and sync exports.
-// Globals: cfReadableOrgIds, cfReleaseForeignChats, cfExportChatList, cfDescribeExportOutcome, cfRunExportWithModal,
+// Globals: CF_EXPORT_FAILURE_TEXT, CF_EXPORT_NOT_READY_TEXT, CF_FOLDER_UNREAD_TEXT, CF_EXPORT_STOPPED_TEXT,
+//          cfReadableOrgIds, cfReleaseForeignChats, cfExportChatList, cfDescribeExportOutcome, cfRunExportWithModal,
 //          handleFolderExport
 // Depends on: lib/chat-markdown.js (exportIdPrefix, EXPORT_FORMAT), lib/cowork-api.js (isCoworkSessionId),
 //             lib/export-state.js (loadExportRecords, recordExportChecks, adoptExportRecords),
-//             lib/chat-exporter.js, content/cf-export-check.js, content/cf-disk.js, content/cf-export-records.js,
+//             lib/chat-exporter.js, content/cf-export-check.js, content/cf-disk.js, content/cf-export-files.js, content/cf-export-records.js,
 //             content/cf-notify.js, content/cf-run-state.js (cfRunStart, cfRunProgress, cfRunFinish), inject.css
 // Notes: docs/notes/content/cf-export-run.js.md
+
+// The plain reasons a chat did not produce a file, shown with the list of those chats (lib/run-failures.js cfFailureLine)
+const CF_EXPORT_FAILURE_TEXT = {
+  read: 'couldn\'t be read from claude.ai this time',
+  save: 'couldn\'t be saved to your data folder this time',
+  stopped: 'didn\'t finish exporting this time'
+};
+// The texts of a run that ended before its chats. The reasons go to the console.
+const CF_EXPORT_NOT_READY_TEXT = 'Export isn\'t ready on this page yet. Reload the claude.ai tab and try again.';
+const CF_FOLDER_UNREAD_TEXT = 'Your data folder couldn\'t be read just now. Please try again in a moment.';
+const CF_EXPORT_STOPPED_TEXT = 'The export stopped before it finished. Starting it again skips the chats already exported.';
 
 // The organizations this login can read. Null turns the organization filter off.
 async function cfReadableOrgIds() {
@@ -53,9 +65,11 @@ async function cfExportChatList(chats, options) {
     total: chats.length, exported: 0, updated: 0, skipped: 0, empty: 0, unavailable: 0, knownMissing: 0, otherOrgs: 0,
     failed: 0, released: 0, releasedTo: [], reasons: new Map(), aborted: null, access: null, cancelled: false, files: [], failures: []
   };
-  // failures lists each chat that did not produce a file under its reason, for the result's chat links (lib/run-failures.js)
-  const noteFailure = (reason, chat) => {
-    const key = String(reason || 'unknown').slice(0, 120);
+  // failures lists each chat that did not produce a file under its plain reason, for the result's chat links
+  // (lib/run-failures.js). kind is a key of CF_EXPORT_FAILURE_TEXT, and the raw reason goes to the console.
+  const noteFailure = (kind, chat, raw) => {
+    console.log('[EXPORT] Not exported:', String((chat && chat.id) || ''), String((chat && chat.title) || 'Untitled'), '-', raw || 'no reason returned');
+    const key = CF_EXPORT_FAILURE_TEXT[kind];
     outcome.reasons.set(key, (outcome.reasons.get(key) || 0) + 1);
     if (chat) {
       const id = String(chat.id || '');
@@ -64,13 +78,14 @@ async function cfExportChatList(chats, options) {
   };
   if (!chats.length) return outcome;
   if (!window.chatExporter) {
-    outcome.aborted = 'the export module was not loaded on this page';
+    console.log('[EXPORT] window.chatExporter is not on this page');
+    outcome.aborted = CF_EXPORT_NOT_READY_TEXT;
     return outcome;
   }
 
   const access = await cfCheckWriteAccess();
   if (!access.ok) {
-    outcome.aborted = access.error;
+    outcome.aborted = cfAccessProblemText(access);
     if (cfIsFolderRefusal(access)) {
       outcome.access = { code: access.code, folderName: access.folderName, permission: access.permission, error: access.error };
       cfPromptFolderAccess(access);
@@ -82,7 +97,8 @@ async function cfExportChatList(chats, options) {
   const listing = opts.skipExisting === false ? { byPrefix: new Map(), files: 0, error: null } : await cfLoadExportedFiles();
   // A run without the file names writes every export on disk again as a new file
   if (listing.error) {
-    outcome.aborted = 'the chats folder was not listed: ' + listing.error;
+    console.log('[EXPORT] The chats folder was not listed:', listing.error);
+    outcome.aborted = CF_FOLDER_UNREAD_TEXT;
     return outcome;
   }
   const onDiskFiles = listing.byPrefix;
@@ -148,7 +164,8 @@ async function cfExportChatList(chats, options) {
   // chat's leaf message id. A Cowork session's file holds no turn number, and its record gets no mark.
   const fileRead = await cfReadExportStamps(fileQueue.flatMap(entry => entry.names), opts, onCheck);
   if (fileRead.error) {
-    outcome.aborted = 'the export files were not read: ' + fileRead.error;
+    console.log('[EXPORT] The export files were not read:', fileRead.error);
+    outcome.aborted = CF_FOLDER_UNREAD_TEXT;
     return outcome;
   }
   if (fileRead.cancelled) {
@@ -213,21 +230,23 @@ async function cfExportChatList(chats, options) {
       if (result.success && result.markdown) {
         const filename = target || result.filename;
         const writing = performance.now();
-        const written = await cfWriteExport(filename, result.markdown);
-        console.log(`[EXPORT] ${i + 1} of ${toExport.length} ${chatId}: read in ${read} ms, ${Math.round(result.markdown.length / 1024)} KB written to ${filename} in ${Math.round(performance.now() - writing)} ms`);
+        const out = await cfSaveExportFiles(filename, result.markdown, result.files, opts.onProgress
+          ? (done, total) => opts.onProgress(i + 1, toExport.length, chat, `file ${done} of ${total}`, !!target) : null);
+        const written = await cfWriteExport(filename, out.markdown);
+        console.log(`[EXPORT] ${i + 1} of ${toExport.length} ${chatId}: read in ${read} ms, ${Math.round(out.markdown.length / 1024)} KB and ${out.files.stored} files written to ${filename} in ${Math.round(performance.now() - writing)} ms`);
         if (written.success) {
           if (target) outcome.updated++;
           else outcome.exported++;
           outcome.files.push(filename);
-          await markChatAsExported(chatId, { filename, mark: result.mark });
+          await markChatAsExported(chatId, { filename, mark: result.mark, format: out.format });
         } else if (cfIsFolderRefusal(written)) {
-          outcome.aborted = written.error;
+          outcome.aborted = cfFolderAccessMessage(written);
           outcome.access = { code: written.code, folderName: written.folderName, permission: written.permission, error: written.error };
           cfPromptFolderAccess(written);
           break;
         } else {
           outcome.failed++;
-          noteFailure('disk write: ' + (written.error || 'no reason returned'), chat);
+          noteFailure('save', chat, written.error);
         }
       } else {
         const reason = result.error || 'no markdown returned';
@@ -240,12 +259,12 @@ async function cfExportChatList(chats, options) {
           await cfMarkChatUnavailable(chatId, reason);
         } else {
           outcome.failed++;
-          noteFailure(reason, chat);
+          noteFailure('read', chat, reason);
         }
       }
     } catch (e) {
       outcome.failed++;
-      noteFailure(e.message || 'threw without a message', chat);
+      noteFailure('stopped', chat, `${e.name}: ${e.message}`);
     }
     await new Promise(r => setTimeout(r, opts.delayMs || 300));
   }
@@ -276,10 +295,7 @@ function cfDescribeExportOutcome(outcome) {
   if (outcome.unavailable) parts.push(`${outcome.unavailable} not found on the account`);
   if (outcome.otherOrgs) parts.push(`${outcome.otherOrgs} in organizations this login cannot read`);
   if (outcome.released) parts.push(`${outcome.released} moved to the account that holds them`);
-  if (outcome.failed) {
-    const top = Array.from(outcome.reasons.entries()).sort((a, b) => b[1] - a[1])[0];
-    parts.push(`${outcome.failed} failed${top ? ` (${top[0]})` : ''}`);
-  }
+  if (outcome.failed) parts.push(`${outcome.failed} not exported this time`);
   return parts.join(', ');
 }
 
@@ -327,18 +343,18 @@ async function cfRunExportWithModal(chats, title) {
       }
     });
   } catch (e) {
-    const error = `${e.name}: ${e.message}`;
-    console.log('[EXPORT] Export stopped by an exception:', error);
-    cfRunFinish([], [], 'Export stopped: ' + error);
+    console.log('[EXPORT] Export stopped by an exception:', `${e.name}: ${e.message}`);
+    cfRunFinish([], [], CF_EXPORT_STOPPED_TEXT);
     modal.remove();
-    showNotification('Export stopped: ' + error, true);
+    showNotification(CF_EXPORT_STOPPED_TEXT, true);
     return null;
   }
-  cfRunFinish([cfDescribeExportOutcome(outcome)], outcome.files, outcome.aborted || (outcome.cancelled ? 'cancelled in the claude.ai tab' : null), outcome.failures);
+  cfRunFinish([cfDescribeExportOutcome(outcome)], outcome.files, outcome.aborted || (outcome.cancelled ? 'Canceled in the claude.ai tab.' : null), outcome.failures);
 
   modal.remove();
+  // A folder refusal already has its notice (cfPromptFolderAccess)
   if (outcome.aborted) {
-    showNotification('Export stopped: ' + outcome.aborted, true);
+    if (!outcome.access) showNotification(outcome.aborted, true);
   } else if (outcome.cancelled) {
     showNotification('Export cancelled: ' + cfDescribeExportOutcome(outcome));
   } else {

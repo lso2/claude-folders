@@ -42,25 +42,31 @@ async function cfPasteOrganizeRequest(prompt, auto) {
   console.log('[ORGANIZE] Message box', input ? 'found' : 'not found', 'after', Math.round(performance.now() - started),
     'ms of waiting,', Math.round(performance.now()), 'ms after the page started loading');
   if (!input) {
-    cfNotifyAction('organize', `The message box did not appear within ${CF_ORGANIZE_PASTE_WAIT_MS / 1000} seconds. Reloading this tab pastes the organize request again.`,
+    cfNotifyAction('organize', 'The message box is still loading. Reload this tab to paste the organize request again.',
       [{ label: 'Reload', primary: true, onClick: () => window.location.reload() }], true);
     return;
   }
   // The request goes to a chat. /new opens on the Surface the person used last, which can be Cowork.
   if (!cfSelectSurface('chat') || !await cfWaitFor(() => cfSurfaceChecked('chat'), 10000, 200)) {
-    cfNotifyAction('organize', "The organize request was not pasted: the composer's Chat option was not found or not checked within 10 seconds.", [], true);
+    console.log('[ORGANIZE] The composer\'s Chat option was not found or not checked within 10 seconds');
+    cfNotifyAction('organize', 'Switch the message box to Chat, then reload this tab to paste the organize request.',
+      [{ label: 'Reload', primary: true, onClick: () => window.location.reload() }], true);
     return;
   }
   // The tab is opened for this request. Any text already in the message box is replaced.
   input.focus();
   if (input.innerText.trim()) document.execCommand('selectAll', false, null);
   if (!cfInsertPrompt(input, prompt)) {
-    cfNotifyAction('organize', "The organize request was not typed into the message box: the browser's insertText command returned false.", [{
+    console.log('[ORGANIZE] The browser\'s insertText command returned false');
+    cfNotifyAction('organize', 'Copy the organize request and paste it into the message box.', [{
       label: 'Copy request',
       primary: true,
       onClick: () => navigator.clipboard.writeText(prompt)
         .then(() => showNotification('The organize request is copied. Paste it into the message box.'))
-        .catch(e => showNotification('The organize request was not copied: ' + e.message, true))
+        .catch(e => {
+          console.log('[ORGANIZE] The request was not copied:', e.message);
+          showNotification('The organize request couldn\'t be copied. Please try again.', true);
+        })
     }], true);
     return;
   }

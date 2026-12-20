@@ -1,0 +1,114 @@
+/* lib/chat-sidebar.css
+   The sidebar's tabs while a chat is shown (lib/chat-sidebar.js): the tab switch, the Chats tab's sections and rows
+   (lib/chat-related.js) and the outline (lib/view-outline.js). The colors are the page frame's (organizer/styles.css).
+   Notes: docs/notes/lib/chat-sidebar.css.md */
+
+/* The sidebar's own rows are hidden while the tabs are shown, and a collapsed sidebar shows neither */
+.cf-side-on > :not(.cf-side) { display: none; }
+.sidebar.collapsed .cf-side { display: none; }
+
+/* The tab switch is pinned to the top of the sidebar's scroll area */
+.cf-side-tabs {
+  position: sticky;
+  top: -2px;
+  z-index: 2;
+  display: flex;
+  gap: 4px;
+  padding: 6px 0 12px;
+  background: var(--sidebar-bg);
+}
+.cf-side-tab {
+  flex: 1 1 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--sidebar-text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.cf-side-tab:hover { background: var(--nav-hover); }
+.cf-side-tab[aria-selected="true"] { background: var(--nav-current); color: var(--icon-color); font-weight: 600; }
+.cf-side-panel[hidden] { display: none; }
+
+/* Chats: a section per folder and group that holds the chat, then Recents */
+.cf-rel { margin: 0 0 10px; }
+.cf-rel-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: 8px;
+  color: var(--recents-label);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+a.cf-rel-head:hover { background: var(--nav-hover); color: var(--sidebar-text); }
+.cf-rel-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cf-rel-rows { display: flex; flex-direction: column; }
+.cf-rel-row { padding-left: 32px; }
+.cf-rel-none, .cf-rel-none:hover { background: none; cursor: default; }
+.cf-rel-none .nav-label { opacity: 0.45; }
+.cf-rel-more {
+  width: 100%;
+  padding-left: 32px;
+  border: none;
+  background: none;
+  color: var(--recents-label);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+}
+
+/* Outline: the chat's title, each message in bold, the headings of Claude's replies indented by their level */
+.cf-ol-tools { margin: 0 0 8px; }
+.cf-ol-filter {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: var(--input-bg);
+  color: var(--recents-label);
+}
+.cf-ol-filter input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--sidebar-text);
+  font: inherit;
+  font-size: 13px;
+  outline: none;
+}
+.cf-ol-filter input::placeholder { color: var(--recents-label); }
+.cf-ol-list { margin: 0; padding: 0 0 16px; list-style: none; }
+.cf-ol-item > a {
+  display: block;
+  padding: 4px 8px;
+  border-radius: 6px;
+  color: var(--sidebar-text);
+  font-size: 13.5px;
+  line-height: 1.4;
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cf-ol-item > a:hover { background: var(--nav-hover); }
+.cf-ol-l0 > a { margin-bottom: 4px; color: var(--icon-color); font-size: 15px; font-weight: 700; white-space: normal; }
+.cf-ol-l1 > a { margin-top: 6px; font-weight: 650; }
+.cf-ol-l2 > a { padding-left: 20px; }
+.cf-ol-l3 > a { padding-left: 32px; font-size: 13px; }
+.cf-ol-l4 > a { padding-left: 44px; font-size: 13px; }
+.cf-ol-item.cf-ol-active > a { background: var(--nav-current); color: var(--icon-color); }
+.cf-ol-none { margin: 6px 8px; color: var(--recents-label); font-size: 13px; }

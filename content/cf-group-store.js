@@ -1,58 +1,73 @@
 // content/cf-group-store.js
-// Asks the page-world script content/cf-claude-store.js for the groups of Claude's sidebar store, and sends it the
-// extension's group edits. Claude's sidebar shows an edit at once, and Claude's page saves it to the server.
-// Globals: CF_STORE_ANSWER_MS, cfStoreRequestSeq, cfGroupWriteSeq, cfAskClaudeStore, cfReadGroupStore, cfChangeGroups
-// Depends on: content/cf-claude-store.js (page world, run from the start of the page), lib/claude-groups.js
+// Reads Claude's sidebar groups from their server copy and writes the extension's group edits to it, then has Claude's
+// page read the copy again so its sidebar shows the edits.
+// Globals: CF_GROUPS_WRITE_TRIES, CF_PAGE_SAVE_WAIT_MS, cfGroupWriteSeq, cfWaitForPageGroupSaves, cfAskPageToReadGroups,
+//          cfReadGroupStore, cfChangeGroups
+// Depends on: lib/claude-groups.js, content/cf-group-sync.js (cfPageGroupEditsUnsaved, called at run time)
 // Notes: docs/notes/content/cf-group-store.js.md
 
-// The longest wait for an answer from the page-world script
-const CF_STORE_ANSWER_MS = 10000;
-let cfStoreRequestSeq = 0;
+// The writes allowed for one change. A write refused for a stale checksum (Claude or another tab wrote first) is read
+// and applied again.
+const CF_GROUPS_WRITE_TRIES = 3;
+// The longest wait for Claude's page to save its own group edit before the extension writes
+const CF_PAGE_SAVE_WAIT_MS = 5000;
 // Counts the edits sent: a server read that spans an edit is left out of the folder link (content/cf-group-sync.js)
 let cfGroupWriteSeq = 0;
 
-// request: { action: 'read' | 'apply', orgId, edits }. Resolves with the answer, or rejects with its error.
-function cfAskClaudeStore(request) {
-  cfStoreRequestSeq += 1;
-  const id = `${Date.now()}-${cfStoreRequestSeq}`;
-  return new Promise((resolve, reject) => {
-    const onAnswer = (event) => {
-      let answer;
-      try {
-        answer = JSON.parse(event.detail);
-      } catch (e) {
-        return;
-      }
-      if (!answer || answer.id !== id) return;
-      clearTimeout(timer);
-      document.removeEventListener('cf-store-answer', onAnswer);
-      if (answer.ok) resolve(answer);
-      else reject(new Error(answer.error));
-    };
-    const timer = setTimeout(() => {
-      document.removeEventListener('cf-store-answer', onAnswer);
-      reject(new Error(`no answer from the page-world script content/cf-claude-store.js within ${CF_STORE_ANSWER_MS / 1000} seconds`));
-    }, CF_STORE_ANSWER_MS);
-    document.addEventListener('cf-store-answer', onAnswer);
-    document.dispatchEvent(new CustomEvent('cf-store-request', { detail: JSON.stringify({ ...request, id }) }));
-  });
+// Claude's page marks a group edit of its own until the server has it. Resolves once no edit is marked, or after
+// CF_PAGE_SAVE_WAIT_MS.
+async function cfWaitForPageGroupSaves() {
+  const until = Date.now() + CF_PAGE_SAVE_WAIT_MS;
+  while (cfPageGroupEditsUnsaved() && Date.now() < until) await new Promise(r => setTimeout(r, 200));
 }
 
-// The groups Claude's sidebar shows: { store: { state } }, with the fields of Claude's server copy
+// Claude's page reads its saved groups again when the browser comes back online. The events go to the page's own
+// listeners on window, which act on a change from offline to online.
+function cfAskPageToReadGroups() {
+  window.dispatchEvent(new Event('offline'));
+  window.dispatchEvent(new Event('online'));
+}
+
+// The groups Claude's sidebar shows: { store: { state } }, with the fields of Claude's server copy. The page's own saved
+// copy is read first, and the server copy when the page saved none for this organization.
 async function cfReadGroupStore(orgId) {
-  const answer = await cfAskClaudeStore({ action: 'read', orgId });
-  return { store: { state: answer.state } };
+  return { store: cfReadPageGroups(orgId) || await cfReadServerGroups(orgId) };
 }
 
-// plan(store) returns the edits for the groups Claude's sidebar shows now: { type: 'create', name, mode },
-// { type: 'rename', groupId, name }, { type: 'delete', groupId } or { type: 'assign', key, groupId, order, ordered }.
-// Returns the store after the edits with applied (the number of edits sent), created (the new groups' ids) and left
-// (the edits of groups missing from Claude's store).
+// plan(store) returns the edits for the groups as saved now (lib/claude-groups.js cfApplyGroupEdit). Returns the store
+// after the edits with applied (the number of edits written), created (the new groups' ids) and left (the edits of
+// groups missing from Claude's groups). The write sends every entry back, and Claude's own time of the store's last
+// change is set to now.
 async function cfChangeGroups(orgId, plan) {
-  const { store } = await cfReadGroupStore(orgId);
-  const edits = plan(store);
-  if (!edits.length) return { state: store.state, applied: 0, created: [], left: [] };
-  cfGroupWriteSeq += 1;
-  const answer = await cfAskClaudeStore({ action: 'apply', orgId, edits });
-  return { state: answer.state, applied: edits.length, created: answer.created || [], left: answer.left || [] };
+  await cfWaitForPageGroupSaves();
+  for (let attempt = 1; attempt <= CF_GROUPS_WRITE_TRIES; attempt++) {
+    const { store, checksum, entries } = await cfReadGroupSettings(orgId);
+    const edits = plan(store);
+    if (!edits.length) return { state: store.state, applied: 0, created: [], left: [] };
+    const created = [];
+    const left = [];
+    edits.forEach(edit => {
+      const done = cfApplyGroupEdit(store.state, edit);
+      if (done.created) created.push(done.created);
+      if (done.left) left.push(done.left);
+    });
+    if (left.length === edits.length) return { state: store.state, applied: 0, created, left };
+    store.updatedAt = Date.now();
+    cfGroupWriteSeq += 1;
+    const headers = { 'content-type': 'application/json' };
+    if (checksum) headers['if-match'] = checksum;
+    const res = await fetch(cfGroupsUrl(orgId), {
+      method: 'PUT',
+      credentials: 'include',
+      headers,
+      body: JSON.stringify({ entries: { ...entries, [CF_GROUPS_ENTRY]: JSON.stringify(store) } })
+    });
+    if (res.ok) {
+      cfAskPageToReadGroups();
+      return { state: store.state, applied: edits.length - left.length, created, left };
+    }
+    if (res.status !== 412 || attempt === CF_GROUPS_WRITE_TRIES) throw new Error(`the user settings write returned ${res.status}`);
+    console.log('[GROUPS] Claude\'s groups changed after the read. Reading them again after write', attempt, 'of', CF_GROUPS_WRITE_TRIES);
+  }
+  return null;
 }

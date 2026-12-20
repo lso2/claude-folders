@@ -9,7 +9,7 @@
 
 // The newest chats, and the newest Cowork and Claude Code sessions, read from claude.ai on each popup open
 const POPUP_SYNC_LIST_SIZE = 30;
-// The last check: { newChats, changedChats, changedSessions, oldExports, listError, sessionError }
+// The last check: { newChats, changedChats, changedSessions, oldExports, noOrg, listError, sessionError }
 let popupSyncWork = null;
 
 // The newest Cowork and Claude Code sessions, in the list's own order of last activity. A session no folder holds goes
@@ -36,8 +36,9 @@ async function readPopupSessionWork(orgId, held, records, stamps, newIds) {
 // New chats: ids the claude.ai sidebar monitor found, and ids in the newest chats and sessions that no folder holds.
 // Changed chats: newest chats whose leaf message id is not the one recorded with their export, or without
 // recorded ids, whose updated_at is later than their export. Changed sessions: readPopupSessionWork. Old exports:
-// exports recorded in another or no format than EXPORT_FORMAT. listError and sessionError: why the newest chats or
-// sessions were not read.
+// exports recorded in another or no format than EXPORT_FORMAT. listError and sessionError: true when the newest chats
+// or sessions were not read, with the reason in the console. noOrg: no organization is recorded yet, and a sync on
+// claude.ai records it.
 async function readPopupSyncWork() {
   const stored = await chrome.storage.local.get(['activeAccountKey', 'activeOrgId', EXPORT_STATE_KEY, EXPORTED_CHATS_KEY]);
   const monitorKey = MONITORED_NEW_CHATS_KEY_PREFIX + stored.activeAccountKey;
@@ -48,8 +49,9 @@ async function readPopupSyncWork() {
   const newIds = new Set(seen);
   let changedChats = 0;
   let changedSessions = 0;
-  let listError = null;
-  let sessionError = null;
+  let listError = false;
+  let sessionError = false;
+  let noOrg = false;
   const oldExports = allChats.filter(c => records[c.id] && records[c.id].filename && records[c.id].format !== EXPORT_FORMAT).length;
   if (stored.activeOrgId) {
     try {
@@ -73,17 +75,19 @@ async function readPopupSyncWork() {
         if (!Number.isFinite(exportedAt) || (Number.isFinite(updatedAt) && updatedAt > exportedAt)) changedChats++;
       }
     } catch (e) {
-      listError = e.message;
+      console.log('[POPUP] The newest chats were not read:', e.message);
+      listError = true;
     }
     try {
       changedSessions = await readPopupSessionWork(stored.activeOrgId, held, records, stamps, newIds);
     } catch (e) {
-      sessionError = e.message;
+      console.log('[POPUP] The newest Cowork and Claude Code sessions were not read:', e.message);
+      sessionError = true;
     }
   } else {
-    listError = 'no organization is recorded yet, and a sync on claude.ai records it';
+    noOrg = true;
   }
-  return { newChats: newIds.size, changedChats, changedSessions, oldExports, listError, sessionError };
+  return { newChats: newIds.size, changedChats, changedSessions, oldExports, noOrg, listError, sessionError };
 }
 
 function popupSyncWorkText(work) {
@@ -96,11 +100,12 @@ function popupSyncWorkText(work) {
   return parts.join(', ');
 }
 
-// The sentences naming the reads that failed, or ''
+// The sentences naming the checks that did not run, or ''. Their reasons are in the console (readPopupSyncWork).
 function popupSyncReadErrors(work) {
   const lines = [];
-  if (work.listError) lines.push(`The newest chats on claude.ai were not read: ${work.listError}.`);
-  if (work.sessionError) lines.push(`The newest Cowork and Claude Code sessions were not read: ${work.sessionError}.`);
+  if (work.noOrg) lines.push('The newest chats on claude.ai can be checked once a sync has run.');
+  if (work.listError) lines.push('The newest chats on claude.ai couldn\'t be checked right now.');
+  if (work.sessionError) lines.push('The newest Cowork and Claude Code sessions couldn\'t be checked right now.');
   return lines.join(' ');
 }
 
@@ -110,12 +115,15 @@ async function renderPopupSyncIcon() {
   try {
     popupSyncWork = await readPopupSyncWork();
   } catch (e) {
-    popupSyncWork = { newChats: 0, changedChats: 0, changedSessions: 0, oldExports: 0, listError: e.message, sessionError: null };
+    console.log('[POPUP] The sync check did not run:', e.message);
+    popupSyncWork = { newChats: 0, changedChats: 0, changedSessions: 0, oldExports: 0, noOrg: false, listError: true, sessionError: false };
   }
   const work = popupSyncWorkText(popupSyncWork);
   btn.classList.toggle('sync-available', !!work);
   const errors = popupSyncReadErrors(popupSyncWork);
-  btn.title = (work ? `Sync: ${work}.` : 'Sync: the folders and exports are up to date.') + (errors ? ` ${errors}` : '');
+  // With a check that did not run, the tooltip does not call the folders up to date
+  if (work) btn.title = `Sync: ${work}.` + (errors ? ` ${errors}` : '');
+  else btn.title = errors ? `Sync: ${errors}` : 'Sync: the folders and exports are up to date.';
   btn.setAttribute('aria-label', btn.title);
 }
 

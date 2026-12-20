@@ -138,6 +138,11 @@ Claude sorts your chat titles into categories and folders. The request is automa
 - Full conversation content including all messages and responses
 - Automatic filename generation: `{first 8 characters of the chat id}_{title}.md`, and `{session id}_{title}.md` for Cowork and Claude Code sessions
 - Each message has its date and time under its **Human** or **Claude** heading, such as `*Oct 30, 2026, 9:22 AM CDT*`, in the time zone of the browser that wrote the export
+- Pasted text is kept in the message where it was pasted, as a collapsed card with its size
+- Each chat's files are saved in `chats/<export name>_files/`: `attachments/` (pasted and attached text), `artifacts/` (the last version of each artifact), `uploads/` (the person's images and files), `outputs/` (files Claude made or sent), `images/` (images Claude showed in tool results) and `files/` (other files on Claude's computer)
+- The export links each saved image and file at the place it appeared in the chat. A file that stays on claude.ai, such as a Cowork file that is not an image, is named with that note
+- Claude's thinking, tool calls, tool results and every other part of a chat are kept, each in a collapsed block
+- The header's **Files** line counts the saved files, and **Export format** names the export's format
 - Skip exports that are on disk and current (no duplicates)
 - An export with no message timestamps, or older than the chat's newest change, is written again over its file by the next sync or folder export
 - Exports stored in `/chats/` subfolder within your data directory
@@ -171,6 +176,7 @@ Claude sorts your chat titles into categories and folders. The request is automa
 - In the second account, click **Import from another account** under the account dropdown in the Folders panel, or beside the account dropdown in the organizer. Clicking the organizer's button opens the dialog in a new claude.ai tab, and the import is run in that tab
 - The dialog has the account to import from (**All other accounts** is the first choice with 2 or more), the account to import into, and the number of chats and Cowork tasks to import, with the ones skipped as imported before or with no export
 - **Request sent with each chat**: **Short** (Claude replies with one line), chosen until it is changed, or **Reconstruct** (Claude replies with a summary of the chat). The choice is saved to the settings page
+- With **Reconstruct**, the chat's saved files go with its export: images first, then artifacts and other files, up to 19 files, with any more in one zip. Each attached file is named after its path in the chat's files folder, such as `uploads-image.png`
 - **Pause after each batch of 25 chats** is unchecked, and the import is run to the end with no pause. Checking it pauses the import after each batch, with the batch size from 1 to 500
 - Clicking **Import N** starts the import. Each chat is started as a new chat with its export attached, and each Cowork session as a Cowork task, one at a time
 - Clicking **Pause** or **Stop** on the progress bar pauses or ends the import after the chat in progress. A paused import shows **Resume** and **Stop**
@@ -256,9 +262,17 @@ Claude sorts your chat titles into categories and folders. The request is automa
 
 ![The offline library](screens/library.png)
 
-- Click "View Offline" to read any exported chat. It opens in its own tab, `organizer/export-view.html` from the organizer and `view.html` from the library, and reloading the tab shows the chat again
-- Styled HTML viewer with proper markdown rendering
-- Code syntax highlighting
+- Click **View Offline** to read any exported chat. It opens inside the organizer, or inside the library when clicked there, and reloading the page shows the same chat
+- While a chat is open, the sidebar has 2 tabs. **Outline** lists the chat's messages and Claude's titles with a filter box, and clicking an entry scrolls to it. **Chats** lists the other chats in the chat's folders and groups, then recent chats
+- Each exported chat has a chat page beside its markdown file in the `chats` folder, for example `a1b2c3d4_Chat_Title_Here.html`. Double-clicking it opens the chat in a browser in the same view, without the organizer or the extension. Its **Library** button opens the library at that chat
+- The markdown file opens in any markdown viewer, with its images and files from the chat's `_files` folder
+- The chat is shown as an HTML chat: each message is a section with its role, date and time, and clicking its header collapses or expands it
+- Claude's process (thinking, tool calls and their results) is grouped into collapsed sections, with a summary such as "Thinking, 3 tool calls"
+- Code blocks start collapsed, with their language, line count and **Copy**
+- Pasted text is a collapsed card at the place it was pasted
+- Images show in the chat. Clicking one opens a viewer with zoom in, zoom out, fit, mouse wheel zoom, drag to move, and the previous and next image of the chat
+- A **Files** section lists every file saved with the chat. Text files open in a new tab, and other files download
+- **Expand all**, **Collapse all** and **Default view** are in the Views group beside the chat's title
 - Works completely offline after export
 - The library page, `index.html` in the data folder, shows each chat's text from `chats/`. Opened from disk, the page needs the data folder chosen once (**Choose folder**) and reading allowed on later visits (**Allow reading**)
 - New exports appear in the library with no rebuild step

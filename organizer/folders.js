@@ -1,13 +1,12 @@
 // organizer/folders.js
-// Renders the organizer's folder grid and folder detail header and creates new folders.
+// Renders the organizer's folder grid and folder detail header and creates new folders. Shared with the offline library.
 // Globals: categoryFilterTerm, showNewFolderModal, sortFolders, filterFolders, renderFolderList, openFolder,
 //          renderCategoryFilters, applyCategoryPillFilter, filterCategoriesBySearch
-// Shared with the offline library.
 // Depends on: the page's state (folders, categories, currentCategory, currentSort, searchTerm, currentFolder), lib/html-escape.js (esc),
 //             organizer/app.js (saveData, refreshView: New folder in the organizer), organizer/view-controls.js (showFolderListView),
 //             the page's host file (cfHostExportFolder), lib/search-words.js (cfSearchParts, cfSearchTextHas),
-//             organizer/accounts.js (viewFolders), organizer/chats.js (renderChatList),
-//             organizer/content-search.js (contentMatchChatIds, setSearchScope)
+//             organizer/accounts.js (viewFolders), organizer/chats.js (renderChatList), organizer/content-search.js
+//             (contentMatchChatIds, setSearchScope), organizer/chat-view.js (closeChatView), organizer/page-history.js (notePageView)
 // Notes: docs/notes/organizer/folders.js.md
 
 // The Filter categories box's text, lowercased. It narrows the category pills and the folder cards by category name.
@@ -149,8 +148,10 @@ function renderFolderList() {
 }
 
 function openFolder(folderId) {
-  currentFolder = viewFolders.find(f => f.id === folderId);
-  if (!currentFolder) return;
+  const folder = viewFolders.find(f => f.id === folderId);
+  if (!folder) return;
+  closeChatView();
+  currentFolder = folder;
   
   document.getElementById('folderListView')?.classList.add('hidden');
   document.getElementById('folderDetailView')?.classList.remove('hidden');
@@ -201,6 +202,7 @@ function openFolder(folderId) {
   // The search bar of the home searches this folder's chats while the folder is open (organizer/content-search.js)
   setSearchScope(true);
   renderChatList();
+  notePageView();
 }
 // ========== CATEGORY SEARCH ==========
 // All Folders stays. Called again each time the pills are drawn (renderCategoryFilters).

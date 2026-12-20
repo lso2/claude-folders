@@ -4,7 +4,8 @@
 // Depends on: the page's state (currentSort, searchTerm, currentFolder, currentView, currentTab), organizer/folders.js
 //             (renderFolderList, filterCategoriesBySearch), organizer/home-views.js (renderHomeView, homeShown, HOME_PAGE),
 //             organizer/chats.js (renderChatList, renderActivityTab), organizer/analytics.js (toggleAnalyticsView, hideAnalyticsView),
-//             organizer/content-search.js (scheduleContentSearch, setSearchScope)
+//             organizer/content-search.js (scheduleContentSearch, setSearchScope), organizer/chat-view.js (closeChatView),
+//             organizer/page-history.js (notePageView)
 // Notes: docs/notes/organizer/view-controls.js.md
 
 function setupViewControls() {
@@ -65,10 +66,13 @@ function setupViewControls() {
   });
 }
 
-// The Folders row in the sidebar and Folders in the top bar return to the folder grid from a folder or the analytics
+// Clicking the Folders row in the sidebar or Folders in the top bar shows the folder grid from a folder, a chat or the
+// analytics
 function showFolderListView() {
+  closeChatView();
   document.getElementById('folderDetailView')?.classList.add('hidden');
   hideAnalyticsView();
   currentFolder = null;
   setSearchScope(false);
+  notePageView();
 }

@@ -98,7 +98,7 @@ async function cfExportFileStatus(ref) {
 
 function cfExportUpdateTip(status) {
   const target = status.filename ? `replaces ${status.filename}` : 'replaces its file';
-  if (status.reason === 'format') return `This chat's export file has no message timestamps. Clicking Export Update exports it again with message timestamps and ${target} in the data folder.`;
+  if (status.reason === 'format') return `This chat's export is missing some of its details or files. Clicking Export Update exports it again with message times, attachments, artifacts and files, and ${target} in the data folder.`;
   return `This chat has messages that are not in its export. Clicking Export Update exports it again and ${target} in the data folder.`;
 }
 

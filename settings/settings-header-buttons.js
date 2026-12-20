@@ -21,7 +21,8 @@ async function onHeaderButtonsChange() {
     await chrome.storage.local.set({ [HEADER_BUTTONS_KEY]: document.getElementById('headerButtonsOn').checked });
     settingsShowResult(result, 'Saved.', false);
   } catch (e) {
-    settingsShowResult(result, `${e.name}: ${e.message}`, true);
+    console.log('[SETTINGS] Header buttons setting not saved:', e.message);
+    settingsShowResult(result, 'This setting wasn\'t saved. Please try again.', true);
   }
 }
 

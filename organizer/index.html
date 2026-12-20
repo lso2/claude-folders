@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Claude - Folders</title>
+    <title>Claude | Folders</title>
     <link rel="stylesheet" href="../lib/color-variants.css">
     <link rel="stylesheet" href="../lib/select-picker.css">
     <link rel="stylesheet" href="styles.css">
@@ -11,6 +11,8 @@
     <link rel="stylesheet" href="sidebar.css">
     <link rel="stylesheet" href="content-search.css">
     <link rel="stylesheet" href="chat-lists.css">
+    <link rel="stylesheet" href="../lib/export-page.css">
+    <link rel="stylesheet" href="../lib/chat-sidebar.css">
 </head>
 <body>
     <div class="app-layout" id="appLayout">
@@ -314,6 +316,9 @@
                         Your chats are private until shared
                     </div>
                 </div>
+
+                <!-- A chat, shown in place of the views above (organizer/chat-view.js) -->
+                <div id="chatView" class="content-view hidden"></div>
             </main>
 
             <footer class="app-footer">
@@ -359,6 +364,16 @@
     <script src="../lib/search-words.js"></script>
     <script src="../lib/search-store.js"></script>
     <script src="../lib/html-escape.js"></script>
+    <script src="../lib/view-icons.js"></script>
+    <script src="../lib/view-markdown.js"></script>
+    <script src="../lib/view-chat.js"></script>
+    <script src="../lib/view-files.js"></script>
+    <script src="../lib/view-lightbox.js"></script>
+    <script src="../lib/view-outline.js"></script>
+    <script src="../lib/export-render.js"></script>
+    <script src="../lib/export-page.js"></script>
+    <script src="../lib/chat-related.js"></script>
+    <script src="../lib/chat-sidebar.js"></script>
     <script src="app.js"></script>
     <script src="sidebar.js"></script>
     <script src="accounts.js"></script>
@@ -384,6 +399,8 @@
     <script src="content-actions.js"></script>
     <script src="content-controls.js"></script>
     <script src="view-controls.js"></script>
+    <script src="page-history.js"></script>
+    <script src="chat-view.js"></script>
     <script src="organizer-host.js"></script>
 </body>
 </html>

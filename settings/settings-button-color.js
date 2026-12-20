@@ -70,7 +70,8 @@ async function onButtonColorChange() {
     markButtonColorSwatch();
     settingsShowResult(buttonColorEls.result, `Saved ${hex}.`, false);
   } catch (e) {
-    settingsShowResult(buttonColorEls.result, `${e.name}: ${e.message}`, true);
+    console.log('[SETTINGS] Button color not saved:', e.message);
+    settingsShowResult(buttonColorEls.result, 'The color wasn\'t saved. Please try again.', true);
   }
 }
 
@@ -81,7 +82,8 @@ async function onButtonColorReset() {
     markButtonColorSwatch();
     settingsShowResult(buttonColorEls.result, `Reset to ${BUTTON_COLOR_DEFAULT}.`, false);
   } catch (e) {
-    settingsShowResult(buttonColorEls.result, `${e.name}: ${e.message}`, true);
+    console.log('[SETTINGS] Button color not reset:', e.message);
+    settingsShowResult(buttonColorEls.result, 'The color wasn\'t reset. Please try again.', true);
   }
 }
 
@@ -92,7 +94,8 @@ async function onButtonColorOrganizerChange() {
     await chrome.storage.local.set({ [BUTTON_COLOR_ORGANIZER_KEY]: on });
     settingsShowResult(buttonColorEls.result, on ? 'Saved. The organizer uses the button color.' : 'Saved. The organizer keeps its own oranges.', false);
   } catch (e) {
-    settingsShowResult(buttonColorEls.result, `${e.name}: ${e.message}`, true);
+    console.log('[SETTINGS] Organizer color choice not saved:', e.message);
+    settingsShowResult(buttonColorEls.result, 'This choice wasn\'t saved. Please try again.', true);
   }
 }
 

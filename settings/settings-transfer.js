@@ -43,34 +43,52 @@ async function exportSettingsFile() {
     const count = Object.keys(settings).length;
     settingsShowResult(result, `${count} setting${count === 1 ? '' : 's'} saved to claude-folders-settings.json.`, false);
   } catch (e) {
-    settingsShowResult(result, `${e.name}: ${e.message}`, true);
+    console.log('[SETTINGS] The settings file was not saved:', e.message);
+    settingsShowResult(result, 'The settings file couldn\'t be saved right now. Please try again.', true);
   }
 }
 
-// Settings that fail their check, or that this version does not have, are skipped and named in the result
+// Settings that fail their check, or that this version does not have, are skipped. The result counts them, and their
+// keys go to the console. A file that is not a settings file is named in plain words, with its reason in the console.
 async function importSettingsFile(file) {
   const result = document.getElementById('settingsFileResult');
+  let text;
   try {
-    const parsed = JSON.parse(await file.text());
-    if (!parsed || parsed.app !== SETTINGS_FILE_APP || !parsed.settings || typeof parsed.settings !== 'object') {
-      settingsShowResult(result, `${file.name} is not a Claude Folders settings file: it has no "app": "${SETTINGS_FILE_APP}" and "settings" object.`, true);
-      return;
-    }
-    const accepted = {};
-    const skipped = [];
-    Object.entries(parsed.settings).forEach(([key, value]) => {
-      const check = settingsFileCheck(key);
-      if (check && check(value)) accepted[key] = value;
-      else skipped.push(key);
-    });
-    await chrome.storage.local.set(accepted);
-    const count = Object.keys(accepted).length;
-    const text = `${count} setting${count === 1 ? '' : 's'} read from ${file.name}.` + (skipped.length ? ` Skipped: ${skipped.join(', ')}.` : '');
-    settingsShowResult(result, text, false);
-    await renderSettings();
+    text = await file.text();
   } catch (e) {
-    settingsShowResult(result, `${file.name} was not read: ${e.name}: ${e.message}`, true);
+    console.log('[SETTINGS] The settings file was not read:', file.name, e.message);
+    settingsShowResult(result, `${file.name} couldn't be read. Please choose it again.`, true);
+    return;
   }
+  let parsed = null;
+  try {
+    parsed = JSON.parse(text);
+  } catch (e) {
+    console.log('[SETTINGS] The settings file is not JSON:', file.name, e.message);
+  }
+  if (!parsed || parsed.app !== SETTINGS_FILE_APP || !parsed.settings || typeof parsed.settings !== 'object') {
+    settingsShowResult(result, `${file.name} isn't a Claude Folders settings file. Choose a file saved with Export settings.`, true);
+    return;
+  }
+  const accepted = {};
+  const skipped = [];
+  Object.entries(parsed.settings).forEach(([key, value]) => {
+    const check = settingsFileCheck(key);
+    if (check && check(value)) accepted[key] = value;
+    else skipped.push(key);
+  });
+  try {
+    await chrome.storage.local.set(accepted);
+  } catch (e) {
+    console.log('[SETTINGS] The settings from the file were not saved:', e.message);
+    settingsShowResult(result, `The settings in ${file.name} weren't saved. Please try again.`, true);
+    return;
+  }
+  if (skipped.length) console.log('[SETTINGS] Settings skipped from', file.name + ':', skipped.join(', '));
+  const count = Object.keys(accepted).length;
+  const skippedText = skipped.length ? ` ${skipped.length} ${skipped.length === 1 ? 'setting was' : 'settings were'} skipped.` : '';
+  settingsShowResult(result, `${count} setting${count === 1 ? '' : 's'} read from ${file.name}.${skippedText}`, false);
+  await renderSettings().catch(e => console.log('[SETTINGS] The page was not drawn again after the import:', e.message));
 }
 
 document.getElementById('settingsExport').addEventListener('click', exportSettingsFile);

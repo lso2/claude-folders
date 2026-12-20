@@ -1,0 +1,27 @@
+/* standalone/chat-page.css
+   A chat page file's own parts on the organizer's stylesheets: the navigation bar's brand and its links to the
+   library and to claude.ai (standalone/chat-page-frame.js).
+   Notes: docs/notes/standalone/chat-page.css.md */
+
+.cf-nav-brand {
+  color: var(--title-color);
+  text-decoration: none;
+}
+
+.cf-nav-brand:hover {
+  color: var(--chat-title);
+}
+
+/* The organizer's secondary button as a link, with a neutral fill */
+.cf-nav-link {
+  border-color: transparent;
+  background: var(--input-bg);
+  color: var(--title-color);
+  text-decoration: none;
+}
+
+.cf-nav-link:hover {
+  border-color: transparent;
+  background: #3a3a37;
+  color: var(--chat-title);
+}

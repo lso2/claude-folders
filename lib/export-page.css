@@ -1,34 +1,271 @@
 /* lib/export-page.css
-   The view pages' look before the chat is shown, and the message when it cannot be shown (lib/export-page.js).
+   The look of the offline chat view inside the organizer, the offline library and the chat page files: the title row
+   with its Views buttons, the messages, the export's files, the image viewer and the note shown in the chat's place.
+   Every rule is under .cf-view, the element the chat is drawn in, or .cf-lb, the image viewer.
    Notes: docs/notes/lib/export-page.css.md */
 
-body {
-  margin: 0;
-  background: #1a1a18;
+.cf-view {
   color: #e8e6e3;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-size: 15px;
+  line-height: 1.6;
+  /* The title row's buttons follow the chat's width (the queries at the end) */
+  container-type: inline-size;
 }
+.cf-view button { font-family: inherit; }
+.cf-view summary { list-style: none; cursor: pointer; user-select: none; }
+.cf-view summary::-webkit-details-marker { display: none; }
+.cf-view :focus-visible { outline: 2px solid #c2c0b5; outline-offset: 2px; }
+.cf-icon { flex-shrink: 0; }
+html.cf-lb-open { overflow: hidden; }
 
-.export-problem {
-  max-width: 640px;
-  margin: 80px auto;
-  padding: 0 20px;
+/* The title row: pinned to the top of the chat's area while the chat scrolls */
+.cf-view .cf-title-row {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 20px;
+  margin: 0 0 6px;
+  padding: 12px 0;
+  background: var(--body-bg, #262624);
 }
-
-.export-problem h1 {
-  margin: 0 0 12px;
-  font-size: 22px;
+.cf-view .cf-title {
+  flex: 1 1 280px;
+  min-width: 0;
+  margin: 0;
+  color: #faf9f5;
+  font-size: 24px;
   font-weight: 600;
-}
-
-.export-problem p {
-  margin: 0 0 16px;
-  color: #c2c0b5;
-  line-height: 1.5;
+  line-height: 1.3;
   overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
+.cf-view .cf-title-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.cf-view .cf-views { display: flex; align-items: center; gap: 8px; }
+.cf-view .cf-views-label { color: #9c9a92; font-size: 13px; }
+.cf-view .cf-views-btns { display: flex; gap: 2px; padding: 3px; border-radius: 8px; background: #30302e; }
+.cf-view .cf-mode-btn,
+.cf-view .cf-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: #c2c0b5;
+  font-size: 13px;
+  line-height: 1.3;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.cf-view .cf-mode-btn:hover { background: rgba(255, 255, 255, 0.08); color: #faf9f5; }
+.cf-view .cf-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.cf-view .cf-actions:empty { display: none; }
+.cf-view .cf-action { padding: 8px 12px; border-radius: 8px; background: #3a3a37; color: #faf9f5; }
+.cf-view .cf-action:hover { background: #474743; }
 
-.export-problem-btn {
+/* Header lines and the chat */
+.cf-view .cf-head { margin: 0 0 16px; }
+.cf-view .cf-head-rows { display: grid; gap: 2px; font-size: 13px; color: #c2c0b5; }
+.cf-view .cf-head-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.cf-view .cf-head-label { color: #9c9a92; }
+.cf-view .cf-head-value { overflow-wrap: anywhere; }
+.cf-view .cf-head-link { color: #c2c0b5; }
+.cf-view .cf-head-link:hover { color: #faf9f5; }
+.cf-view .cf-page { padding: 0 0 64px; }
+
+/* Shared look of the summary rows */
+.cf-view .cf-chev { display: inline-flex; flex-shrink: 0; color: #8f8c84; transition: transform 0.15s ease; }
+.cf-view details[open] > summary .cf-chev { transform: rotate(90deg); }
+.cf-view .cf-chev-none { width: 14px; }
+
+/* Messages */
+.cf-view .cf-msg {
+  margin: 0 0 14px;
+  border: 1px solid #363633;
+  border-radius: 12px;
+  background: #2b2b29;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 320px;
+}
+.cf-view .cf-msg-human { background: #33322f; border-color: #403f3b; }
+.cf-view .cf-msg-head { display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-radius: 12px; }
+.cf-view .cf-msg-head:hover { background: rgba(255, 255, 255, 0.03); }
+.cf-view .cf-role-icon { display: inline-flex; color: #b4b1a9; }
+.cf-view .cf-msg-claude .cf-role-icon { color: var(--cf-amber); }
+.cf-view .cf-msg-role { font-size: 14px; font-weight: 650; color: #ffffff; }
+.cf-view .cf-msg-time { margin-left: auto; font-size: 12.5px; color: #9a978f; text-align: right; white-space: nowrap; }
+.cf-view .cf-msg-preview { display: none; flex: 1; min-width: 0; overflow: hidden; color: #9a978f; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.cf-view .cf-msg:not([open]) .cf-msg-preview { display: block; }
+.cf-view .cf-msg-body { padding: 2px 18px 14px; overflow-wrap: anywhere; }
+.cf-view .cf-msg-body > :last-child { margin-bottom: 0; }
+.cf-view .cf-empty { margin: 0 0 8px; color: #8f8c84; font-style: italic; }
+
+/* Claude's markdown and the person's plain text */
+.cf-view .cf-md { line-height: 1.65; }
+.cf-view .cf-md > :first-child { margin-top: 0; }
+.cf-view .cf-md p { margin: 0 0 12px; }
+.cf-view .cf-md :is(h1, h2, h3, h4, h5, h6) { margin: 20px 0 10px; padding: 0; line-height: 1.3; color: #ffffff; }
+.cf-view .cf-md h1 { font-size: 22px; }
+.cf-view .cf-md h2 { font-size: 19px; }
+.cf-view .cf-md h3 { font-size: 17px; }
+.cf-view .cf-md :is(h4, h5, h6) { font-size: 15px; }
+.cf-view .cf-md :is(ul, ol) { margin: 0 0 12px; padding-left: 26px; }
+.cf-view .cf-md li { margin: 3px 0; }
+.cf-view .cf-md li > p { margin: 0 0 6px; }
+.cf-view .cf-md li > :is(ul, ol) { margin: 4px 0; }
+.cf-view .cf-md strong { color: var(--cf-amber); }
+.cf-view .cf-md code, .cf-view .cf-step-meta code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #3a3935;
+  font-family: ui-monospace, 'Cascadia Code', Consolas, Menlo, monospace;
+  font-size: 0.88em;
+}
+.cf-view .cf-md blockquote { margin: 0 0 12px; padding: 8px 14px; border-radius: 8px; background: #30302d; color: #d4d1ca; }
+.cf-view .cf-md blockquote > :last-child { margin-bottom: 0; }
+.cf-view .cf-md hr { height: 1px; margin: 18px 0; border: none; background: #45443f; }
+.cf-view .cf-md a, .cf-view .cf-plain a, .cf-view .cf-links a { color: #9ec3ff; }
+.cf-view .cf-md-table { margin: 0 0 12px; overflow-x: auto; }
+.cf-view .cf-md table { border-collapse: collapse; font-size: 14px; }
+.cf-view .cf-md :is(th, td) { padding: 6px 10px; border: 1px solid #45443f; vertical-align: top; text-align: left; }
+.cf-view .cf-md th { background: #30302d; color: #ffffff; }
+.cf-view .cf-md-task { display: inline-block; width: 12px; height: 12px; margin-right: 8px; border: 2px solid #8f8c84; border-radius: 3px; vertical-align: -2px; }
+.cf-view .cf-md-done { background: #8f8c84; }
+.cf-view .cf-plain { margin: 0 0 10px; white-space: pre-wrap; }
+
+/* Code blocks and paste cards, closed at first */
+.cf-view :is(.cf-code, .cf-paste) { margin: 0 0 12px; border-radius: 10px; background: #33332f; }
+.cf-view .cf-msg-human :is(.cf-code, .cf-paste) { background: #3d3c38; }
+.cf-view :is(.cf-code, .cf-paste) > summary { display: flex; align-items: center; gap: 8px; padding: 7px 10px 7px 12px; border-radius: 10px; font-size: 13px; color: #c9c6bf; }
+.cf-view :is(.cf-code, .cf-paste) > summary:hover { background: rgba(255, 255, 255, 0.04); }
+.cf-view :is(.cf-code-lang, .cf-paste-name) { font-weight: 600; color: #e8e6e3; overflow-wrap: anywhere; }
+.cf-view :is(.cf-code-meta, .cf-paste-size) { color: #9a978f; white-space: nowrap; }
+.cf-view .cf-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+  padding: 4px 10px;
+  border: none;
+  border-radius: 6px;
+  background: #e8e6e3;
+  color: #1a1a18;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+}
+.cf-view .cf-copy:hover { background: #ffffff; }
+.cf-view .cf-pre {
+  margin: 0;
+  padding: 12px 14px;
+  overflow: auto;
+  color: #e3e0d9;
+  font: 13px/1.5 ui-monospace, 'Cascadia Code', Consolas, Menlo, monospace;
+  white-space: pre;
+  tab-size: 4;
+}
+.cf-view :is(.cf-code-pre, .cf-paste-pre) { max-height: 70vh; border-radius: 0 0 10px 10px; background: #1c1c1b; }
+.cf-view .cf-wait { margin: 0; padding: 10px 14px; color: #9a978f; font-size: 13px; }
+.cf-view .cf-paste-pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Claude's process */
+.cf-view .cf-process { margin: 0 0 12px; border-radius: 10px; background: #30302d; }
+.cf-view .cf-process > summary { display: flex; align-items: center; gap: 8px; padding: 7px 12px; border-radius: 10px; font-size: 13.5px; color: #c9c6bf; }
+.cf-view .cf-process > summary:hover { background: #363633; }
+.cf-view .cf-process-title { font-weight: 600; color: #e8e6e3; white-space: nowrap; }
+.cf-view .cf-process-count { color: #9a978f; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.cf-view .cf-steps { padding: 2px 8px 8px; }
+.cf-view :is(.cf-step > summary, .cf-step-plain) { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 4px 8px; border-radius: 8px; font-size: 13px; color: #c9c6bf; }
+.cf-view .cf-step > summary:hover { background: #393936; }
+.cf-view .cf-step-name { font-weight: 600; color: #e8e6e3; white-space: nowrap; }
+.cf-view .cf-step-error .cf-step-name { color: #f2a59c; }
+.cf-view .cf-step-meta { min-width: 0; overflow: hidden; color: #9a978f; text-overflow: ellipsis; white-space: nowrap; }
+.cf-view .cf-step-body { padding: 2px 8px 8px 30px; }
+.cf-view .cf-step-body .cf-pre { max-height: 480px; border-radius: 8px; background: #1f1f1d; }
+.cf-view .cf-step-body .cf-pre + :is(.cf-pre, .cf-pre-label) { margin-top: 8px; }
+.cf-view .cf-step-body.cf-md { font-size: 14px; color: #d4d1ca; }
+.cf-view .cf-pre-label { margin: 6px 0 4px; font-size: 12px; color: #9a978f; }
+.cf-view .cf-links { margin: 8px 0 0; padding: 0; list-style: none; font-size: 13px; }
+.cf-view .cf-links li { display: flex; align-items: center; gap: 6px; padding: 2px 0; color: #9a978f; }
+
+/* Files: image thumbnails, file chips and the Files section */
+.cf-view .cf-attach { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; margin: 0 0 12px; }
+.cf-view .cf-step-body .cf-attach { margin: 8px 0 0; }
+.cf-view .cf-thumb {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 180px;
+  min-width: 140px;
+  max-width: 100%;
+  padding: 0;
+  border: none;
+  border-radius: 10px;
+  background: #3a3935;
+  overflow: hidden;
+  cursor: zoom-in;
+  vertical-align: top;
+}
+.cf-view .cf-thumb img { display: block; width: auto; height: 100%; max-width: 420px; object-fit: contain; }
+.cf-view .cf-thumb img:not([src]) { display: none; }
+.cf-view .cf-thumb-wait { position: absolute; display: inline-flex; color: #77746d; }
+.cf-view .cf-thumb-ready .cf-thumb-wait { display: none; }
+.cf-view .cf-md :is(.cf-thumb, .cf-chip) { margin: 2px 6px 2px 0; }
+.cf-view .cf-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+  padding: 6px 10px;
+  border: none;
+  border-radius: 8px;
+  background: #e8e6e3;
+  color: #1a1a18;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.3;
+  text-align: left;
+  text-decoration: none;
+  vertical-align: middle;
+  cursor: pointer;
+}
+.cf-view .cf-chip:hover { background: #ffffff; }
+.cf-view .cf-chip-name { overflow-wrap: anywhere; }
+.cf-view .cf-chip-size { color: #55534e; font-size: 12px; white-space: nowrap; }
+.cf-view .cf-chip-size:empty { display: none; }
+.cf-view :is(.cf-chip-muted, .cf-chip-muted:hover) { background: #3a3935; color: #c2bfb7; cursor: default; }
+.cf-view .cf-chip-note { color: #9a978f; font-size: 12px; font-style: italic; white-space: nowrap; }
+.cf-view .cf-chip-note:empty { display: none; }
+.cf-view .cf-busy { opacity: 0.6; cursor: progress; }
+.cf-view .cf-file-problem { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 8px; background: #3a3935; color: #c9c6bf; font-size: 13px; }
+.cf-view .cf-light-btn { padding: 4px 10px; border: none; border-radius: 6px; background: #e8e6e3; color: #1a1a18; font-size: 12px; font-weight: 600; cursor: pointer; }
+.cf-view .cf-light-btn:hover { background: #ffffff; }
+.cf-view .cf-files { margin: 0 0 18px; border-radius: 10px; background: #2b2b29; }
+.cf-view .cf-files > summary { display: flex; align-items: center; gap: 8px; padding: 9px 14px; border-radius: 10px; font-size: 14px; color: #e8e6e3; }
+.cf-view .cf-files > summary:hover { background: #33332f; }
+.cf-view .cf-files-title { font-weight: 600; }
+.cf-view .cf-files-count { color: #9a978f; font-size: 13px; }
+.cf-view .cf-files > .cf-lazy { padding: 0 14px 4px; }
+.cf-view .cf-files-group h3 { margin: 8px 0; padding: 0; font-size: 13px; font-weight: 600; color: #c9c6bf; }
+.cf-view .cf-files-n { color: #8f8c84; font-weight: 400; }
+
+/* Opening the chat, and the note shown in the chat's place when it cannot be shown */
+.cf-view .cf-opening { margin: 24px 0; color: #9c9a92; font-size: 14px; }
+.cf-view .cf-problem { max-width: 640px; padding: 24px 0 48px; }
+.cf-view .cf-problem-title { margin: 0 0 12px; color: #faf9f5; font-size: 22px; font-weight: 600; }
+.cf-view .cf-problem p { margin: 0 0 16px; color: #c2c0b5; line-height: 1.5; overflow-wrap: anywhere; }
+.cf-view .cf-problem-btn {
   padding: 8px 16px;
   border: none;
   border-radius: 8px;
@@ -38,34 +275,36 @@ body {
   font-weight: 600;
   cursor: pointer;
 }
+.cf-view .cf-problem-btn:hover { background: var(--cf-view-offline-hover); }
 
-.export-problem-btn:hover {
-  background: var(--cf-view-offline-hover);
+/* Image viewer */
+.cf-lb { position: fixed; inset: 0; z-index: 100; background: rgba(12, 12, 11, 0.95); color: #e8e6e3; outline: none; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+.cf-lb[hidden], .cf-lb-wait[hidden] { display: none; }
+.cf-lb :focus-visible { outline: 2px solid #ffffff; outline-offset: 2px; }
+.cf-lb-bar { position: absolute; top: 0; left: 0; right: 0; height: 56px; display: flex; align-items: center; justify-content: space-between; padding: 0 14px; }
+.cf-lb-group { display: flex; align-items: center; gap: 8px; }
+.cf-lb-btn { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 0; border: none; border-radius: 50%; background: #e8e6e3; color: #1a1a18; cursor: pointer; }
+.cf-lb-btn:hover { background: #ffffff; }
+.cf-lb-btn:disabled { opacity: 0.35; cursor: default; }
+.cf-lb-zoom { min-width: 52px; font-size: 13px; color: #d4d1ca; text-align: center; font-variant-numeric: tabular-nums; }
+.cf-lb-stage { position: absolute; top: 56px; bottom: 44px; left: 0; right: 0; overflow: hidden; touch-action: none; }
+.cf-lb-img { position: absolute; left: 0; top: 0; max-width: none; max-height: none; transform-origin: 0 0; user-select: none; }
+.cf-lb-pannable { cursor: grab; }
+.cf-lb-dragging { cursor: grabbing; }
+.cf-lb-wait { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 14px; color: #c9c6bf; pointer-events: none; }
+.cf-lb-caption { position: absolute; bottom: 0; left: 0; right: 0; height: 44px; display: flex; align-items: center; justify-content: center; gap: 12px; padding: 0 16px; font-size: 13px; color: #d4d1ca; }
+.cf-lb-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cf-lb-count { color: #9a978f; white-space: nowrap; }
+
+/* A narrow chat: the actions show their icons only, then the Views buttons too. Each button's title gives its name. */
+@container (max-width: 1000px) {
+  .cf-view .cf-action span { display: none; }
 }
-
-/* The export's file under the rendered page's top bar, with Show in folder (organizer/export-view.js) */
-.export-file {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-  margin: -12px 0 24px;
-  font-size: 13px;
-  color: #c2c0b5;
-  overflow-wrap: anywhere;
+@container (max-width: 760px) {
+  .cf-view .cf-views-label,
+  .cf-view .cf-mode-btn span { display: none; }
 }
-
-.export-file-btn {
-  padding: 6px 12px;
-  border: 1px solid #3d3d3a;
-  border-radius: 8px;
-  background: transparent;
-  color: #e8e6e3;
-  font-family: inherit;
-  font-size: 13px;
-  cursor: pointer;
-}
-
-.export-file-btn:hover {
-  background: #2a2a28;
+@container (max-width: 520px) {
+  .cf-view .cf-title { font-size: 20px; }
+  .cf-view .cf-msg-body { padding: 2px 12px 12px; }
 }

@@ -1,10 +1,11 @@
 // standalone/app.js
 // Starts the offline library page, opened as index.html from the data folder: the folders of data.js in the organizer's views.
 // Globals: folders, categories, metadata, currentCategory, currentFolder, currentView, currentSort, searchTerm,
-//          currentTab, libraryLayout, LIBRARY_SIDEBAR_IDS, loadLibraryData, refreshView, renderLibrarySidebar, renderLibraryAccess
+//          currentTab, libraryLayout, LIBRARY_SIDEBAR_IDS, loadLibraryData, refreshView, renderLibrarySidebar,
+//          libraryAccessWords, renderLibraryAccess
 // Depends on: data.js (claudeFoldersData), the organizer files copied beside this page by lib/data-file.js (folders.js, chats.js,
 //             chat-rows.js, chat-sort.js, home-views.js, analytics.js, content-index.js, content-search.js (contentSearchState,
-//             runContentSearch), view-controls.js),
+//             runContentSearch), view-controls.js, chat-view.js (showChatView), page-history.js (startPageHistory)),
 //             accounts.js (viewFolders, loadOrganizerAccounts, buildViewFolders, renderAccountSelect), library-files.js,
 //             library-host.js, library-store.js, sidebar-layout.js, storage-keys.js (ORGANIZER_LAYOUT_KEY)
 // Notes: docs/notes/standalone/app.js.md
@@ -70,6 +71,18 @@ function renderLibrarySidebar() {
   team.hidden = !metadata.userTeam;
 }
 
+// The words and the button of the library folder's access step, for the bar above the search and for a chat's place.
+// label is '' when this browser cannot read the folder.
+function libraryAccessWords(state) {
+  if (state === 'unsupported') return { text: 'This browser cannot read the chats folder from a page opened from disk. Chrome and Edge can.', label: '' };
+  return {
+    text: state === 'none'
+      ? 'Chat texts are read from the chats folder of this library. Choose the folder that holds this page to read them here.'
+      : 'Chat texts are read from the chats folder of this library, and this visit needs your permission.',
+    label: state === 'none' ? 'Choose folder' : 'Allow reading'
+  };
+}
+
 // Reading the chats folder needs the person to allow it once per visit, from a click
 async function renderLibraryAccess() {
   const bar = document.getElementById('libraryAccess');
@@ -85,14 +98,12 @@ async function renderLibraryAccess() {
     if (contentSearchState) runContentSearch(contentSearchState.text);
     return;
   }
-  if (state === 'unsupported') {
-    text.textContent = 'This browser cannot read the chats folder from a page opened from disk. Chrome and Edge can.';
+  const words = libraryAccessWords(state);
+  text.textContent = words.text;
+  if (!words.label) {
     btn.hidden = true;
   } else {
-    text.textContent = state === 'none'
-      ? 'Chat texts are read from the chats folder of this library. Choose the folder that holds this page to read them here.'
-      : 'Chat texts are read from the chats folder of this library, and this visit needs your permission.';
-    btn.textContent = state === 'none' ? 'Choose folder' : 'Allow reading';
+    btn.textContent = words.label;
     // The search's Chats list has a button for the same request (organizer/content-controls.js)
     document.getElementById('contentSearchAccess').textContent = btn.textContent;
     btn.hidden = false;
@@ -111,5 +122,11 @@ document.addEventListener('DOMContentLoaded', async () => {
   setupViewControls();
   renderLibrarySidebar();
   refreshView();
-  renderLibraryAccess();
+  await renderLibraryAccess();
+  // ?chat= shows a chat and ?folder= a folder, as in the organizer. A chat page file links here with them.
+  const params = new URLSearchParams(location.search);
+  const folderId = params.get('folder');
+  if (params.get('chat')) showChatView(params.get('chat'), '');
+  else if (folderId && viewFolders.some(f => f.id === folderId)) openFolder(folderId);
+  startPageHistory();
 });

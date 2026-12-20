@@ -46,7 +46,10 @@ async function cfOpenImportDialog(preselectKey) {
   const access = await cfCheckWriteAccess();
   if (!access.ok) {
     if (cfIsFolderRefusal(access)) cfPromptFolderAccess(access);
-    else showNotification('The import dialog did not open: ' + access.error, true);
+    else {
+      console.log('[IMPORT] The import dialog did not open:', access.error);
+      showNotification('The import couldn\'t open right now. Please try again in a moment.', true);
+    }
     return;
   }
   if (!cfAccountList) await cfLoadAccountList();
@@ -108,7 +111,8 @@ async function cfOpenImportDialog(preselectKey) {
   try {
     context = await cfMigrationContext();
   } catch (e) {
-    planEl.textContent = 'The data folder was not read: ' + e.message;
+    console.log('[IMPORT] The data folder was not read:', e.message);
+    planEl.textContent = 'Your data folder couldn\'t be read right now. Close this window and try again in a moment.';
     return;
   }
   let plan = null;

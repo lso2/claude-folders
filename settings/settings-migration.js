@@ -25,11 +25,13 @@ async function onMigrationChange(e) {
       ? 'Saved. Imported chats get the short request.'
       : 'Saved. Imported chats get the full reconstruction request.', false);
   } catch (err) {
-    settingsShowResult(result, `${err.name}: ${err.message}`, true);
+    console.log('[SETTINGS] The import request choice was not saved:', err.message);
+    settingsShowResult(result, 'This choice wasn\'t saved. Please try again.', true);
   }
 }
 
-// The background opens the import dialog in a new claude.ai tab, for the signed-in login, and the import runs there
+// The background opens the import dialog in a new claude.ai tab, for the signed-in login, and the import runs there.
+// A dialog that did not open is logged with its reason.
 async function openMigrationDialog() {
   const result = document.getElementById('migrationResult');
   let answer = null;
@@ -38,5 +40,8 @@ async function openMigrationDialog() {
   } catch (e) {
     answer = { success: false, error: e.message };
   }
-  if (!answer || !answer.success) settingsShowResult(result, 'The import dialog did not open: ' + ((answer && answer.error) || 'the background answered nothing'), true);
+  if (!answer || !answer.success) {
+    console.log('[SETTINGS] The import dialog was not opened:', (answer && answer.error) || 'no answer');
+    settingsShowResult(result, 'The import couldn\'t open right now. Please try again in a moment.', true);
+  }
 }

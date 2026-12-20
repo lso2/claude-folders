@@ -1,8 +1,10 @@
 // standalone/library-files.js
-// Reads exported chats from the chats folder beside the library page, opened straight from disk.
+// Reads exported chats and the files saved beside them from the chats folder beside the library page, opened from disk.
 // Globals: LIBRARY_DB, libraryHandle, libraryExports, libraryDb, libraryLoadHandle, librarySaveHandle,
-//          libraryAccessState, libraryOpenFolder, libraryListExports, libraryExportPrefix, libraryReadExport
-// Depends on: chat-markdown.js (exportIdPrefix, exportPrefixOfFilename), copied beside this page
+//          libraryAccessState, libraryOpenFolder, libraryChatsFolder, libraryListExports, libraryExportPrefix,
+//          libraryReadExport, libraryExportName, libraryExportPartsFolder, libraryReadExportPart, libraryListExportParts
+// Depends on: chat-markdown.js (exportIdPrefix, exportPrefixOfFilename), file-names.js (CF_SWAP_FILE_NAME), both copied
+//             beside this page
 // Notes: docs/notes/standalone/library-files.js.md
 
 // A page opened from file:// cannot fetch chats/*.md. Chrome's folder access reads them once the
@@ -96,4 +98,48 @@ async function libraryReadExport(chatId) {
   if (!name) return null;
   const folder = await libraryChatsFolder();
   return (await (await folder.getFileHandle(name)).getFile()).text();
+}
+
+// The chat's export file name in the chats folder, or null
+function libraryExportName(chatId) {
+  return libraryExports.get(libraryExportPrefix(chatId)) || null;
+}
+
+// chats/<export name without .md>_files, or null when the export saved no files
+async function libraryExportPartsFolder(exportName) {
+  const chats = await libraryChatsFolder();
+  try {
+    return await chats.getDirectoryHandle(String(exportName).replace(/\.md$/i, '') + '_files');
+  } catch (e) {
+    if (e.name === 'NotFoundError' || e.name === 'TypeError') return null;
+    throw e;
+  }
+}
+
+// The saved file at path (its folders joined with /) as a File, or null when it is not there
+async function libraryReadExportPart(exportName, path) {
+  let dir = await libraryExportPartsFolder(exportName);
+  if (!dir) return null;
+  const parts = String(path).split('/');
+  try {
+    for (const part of parts.slice(0, -1)) dir = await dir.getDirectoryHandle(part);
+    return await (await dir.getFileHandle(parts[parts.length - 1])).getFile();
+  } catch (e) {
+    if (e.name === 'NotFoundError' || e.name === 'TypeError') return null;
+    throw e;
+  }
+}
+
+// [{ path, size }] for every file in the export's files folder, paths joined with /
+async function libraryListExportParts(exportName) {
+  const top = await libraryExportPartsFolder(exportName);
+  const files = [];
+  const walk = async (dir, prefix) => {
+    for await (const entry of dir.values()) {
+      if (entry.kind === 'directory') await walk(entry, `${prefix}${entry.name}/`);
+      else if (!CF_SWAP_FILE_NAME.test(entry.name)) files.push({ path: prefix + entry.name, size: (await entry.getFile()).size });
+    }
+  };
+  if (top) await walk(top, '');
+  return files;
 }

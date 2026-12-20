@@ -7,7 +7,7 @@
 //             background.js (listExports, exportStamps), content/cf-data.js (allChats)
 // Notes: docs/notes/content/cf-export-check.js.md
 
-// Cowork sessions read for their newest turn at the same time, as many as the event pages an export reads at once
+// The number of Cowork sessions read in parallel for their newest turn, equal to the event pages an export reads in parallel
 const CF_TURN_CHECKS_AT_ONCE = COWORK_PARALLEL_PAGES;
 // Export files named in one request for their modified time and format (lib/export-files.js readExportStamps)
 const CF_STAMP_READS_AT_ONCE = 250;

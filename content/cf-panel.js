@@ -233,7 +233,10 @@ function renderPanelContent(panel) {
 
   // The import button is shown while another account has chats. Clicking it opens the import dialog (content/cf-migrate-button.js).
   panel.querySelector('.cf-migrate-btn')?.addEventListener('click', () => {
-    cfStartMigration().catch(err => showNotification('The import dialog did not open: ' + err.message, true));
+    cfStartMigration().catch(err => {
+      console.log('[PANEL] The import dialog did not open:', err.message);
+      showNotification('The import couldn\'t open right now. Please try again in a moment.', true);
+    });
   });
 
   panel.querySelector('.settings-btn')?.addEventListener('click', () => {

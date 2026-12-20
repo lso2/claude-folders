@@ -38,12 +38,12 @@ document.addEventListener('DOMContentLoaded', async () => {
   await loadAllData();
   setupEventListeners();
   
+  // ?chat= shows a chat and ?folder= a folder. Reloading shows the view of the address (organizer/page-history.js).
   const urlParams = new URLSearchParams(window.location.search);
   const folderId = urlParams.get('folder');
-  if (folderId) {
-    const folder = folders.find(f => f.id === folderId);
-    if (folder) openFolder(folderId);
-  }
+  if (urlParams.get('chat')) showChatView(urlParams.get('chat'), '');
+  else if (folderId && viewFolders.some(f => f.id === folderId)) openFolder(folderId);
+  startPageHistory();
   // The settings page's Import/Export tab opens the organizer to run its Export or Import button (organizer/data-io.js)
   const action = urlParams.get('action');
   if (action === 'export') exportData();

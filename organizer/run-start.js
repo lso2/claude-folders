@@ -8,7 +8,8 @@
 //             startAutoScrape, startFolderExport), background.js (openImportDialog, startOrganizePrompt)
 // Notes: docs/notes/organizer/run-start.js.md
 
-// The run's progress and result arrive through the run record (organizer/run-pane.js)
+// The run's progress and result arrive through the run record (organizer/run-pane.js). A start the background did
+// not take is logged with its reason, and the pane shows plain words.
 async function startOrganizerRun(message, startingText) {
   organizerRunWatching = true;
   renderOrganizerRun(null, startingText);
@@ -20,8 +21,10 @@ async function startOrganizerRun(message, startingText) {
   }
   if (!answer || !answer.success) {
     organizerRunWatching = false;
-    renderOrganizerRun({ run: message.action === 'startFolderExport' ? 'export' : 'sync', done: true, lines: [], files: [],
-      error: 'The run did not start: ' + ((answer && answer.error) || 'the background answered nothing') });
+    const run = message.action === 'startFolderExport' ? 'export' : 'sync';
+    console.log('[ORGANIZER] The', run, 'was not started:', (answer && answer.error) || 'no answer');
+    renderOrganizerRun({ run, done: true, notStarted: true, lines: [], files: [],
+      error: `The ${run} couldn't start right now. Please try again in a moment.` });
   }
 }
 
@@ -47,7 +50,10 @@ async function startOrganizerAccountImport() {
   } catch (e) {
     answer = { success: false, error: e.message };
   }
-  if (!answer || !answer.success) cfPageNotice('The import dialog did not open: ' + ((answer && answer.error) || 'the background answered nothing'), true);
+  if (!answer || !answer.success) {
+    console.log('[ORGANIZER] The import dialog was not opened:', (answer && answer.error) || 'no answer');
+    cfPageNotice('The import couldn\'t open right now. Please try again in a moment.', true);
+  }
 }
 
 // The one-click organize of the Folders panel (content/cf-organize-auto.js) for this login's chats. The title index
@@ -58,12 +64,21 @@ async function startOrganizerOneClick() {
     return;
   }
   const request = cfBuildOrganizePrompt(allChats);
-  await chrome.storage.local.set({ [ORGANIZE_INDEX_KEY_PREFIX + organizerCurrentKey]: request.index });
+  try {
+    await chrome.storage.local.set({ [ORGANIZE_INDEX_KEY_PREFIX + organizerCurrentKey]: request.index });
+  } catch (e) {
+    console.log('[ORGANIZER] The organize index was not stored:', e.message);
+    cfPageAlert('Organize request not opened', 'The organize tab couldn\'t open right now. Please try again in a moment.');
+    return;
+  }
   let opened = null;
   try {
     opened = await chrome.runtime.sendMessage({ action: 'startOrganizePrompt', prompt: request.prompt, auto: true });
   } catch (e) {
     opened = { success: false, error: e.message };
   }
-  if (!opened || !opened.success) cfPageAlert('Organize request not opened', 'The tab for the organize request was not opened: ' + ((opened && opened.error) || 'the background answered nothing'));
+  if (!opened || !opened.success) {
+    console.log('[ORGANIZER] The organize tab was not opened:', (opened && opened.error) || 'no answer');
+    cfPageAlert('Organize request not opened', 'The organize tab couldn\'t open right now. Please try again in a moment.');
+  }
 }
