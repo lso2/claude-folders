@@ -4,7 +4,7 @@
 ![Chrome](https://img.shields.io/badge/Chrome-119%2B-4285F4.svg?logo=googlechrome&logoColor=white)
 ![Chromium](https://img.shields.io/badge/Chromium-119%2B-569bda.svg?logo=chromium&logoColor=white)
 ![Claude](https://img.shields.io/badge/Claude-4.5%2B-bf603b.svg?logo=claude&logoColor=white)
-![License](https://img.shields.io/badge/License-GPLv3-orange.svg)
+![License](https://img.shields.io/badge/License-Source--available-blue.svg)
 
 A Chrome extension that adds folder organization, markdown export, and offline viewing to Claude.ai conversations. All data stays on your computer. There is no cloud sync and no account to create.
 
@@ -471,6 +471,8 @@ Claude's response here...
 
 ## Contributing
 
+Pull requests are welcome. Contributed code becomes part of Claude Folders and belongs to PlexPixel. [CONTRIBUTING.md](.github/CONTRIBUTING.md) has the terms.
+
 1. Fork the repository
 2. Create a feature branch (`git checkout -b feature/amazing-feature`)
 3. Make your changes
@@ -487,7 +489,12 @@ Claude's response here...
 
 Copyright (C) 2026 PlexPixel
 
-Claude Folders is licensed under the GNU General Public License version 3 (GPL-3.0-only). The full text is in [LICENSE](LICENSE). Sections 15 and 16 of the license disclaim any warranty and limit liability.
+Claude Folders is source-available under the PlexPixel Community License 1.0. The full text is in [LICENSE](LICENSE), and it is the text that applies.
+
+- **Allowed:** using Claude Folders for free at home and at work, reading the code, loading it unmodified, changing a copy for your own personal, non-work use as one person, and forking it to send a pull request.
+- **Not allowed:** using a changed copy for work, publishing, sharing, renaming or selling a copy or a modified version, publishing patches or prompts that make one, using the code in another product, and using AI to turn the code into another product.
+
+The Claude Folders and PlexPixel names and logos are not licensed.
 
 Third-party parts are under their own licenses: acorn (MIT, `node_modules/acorn/LICENSE`) and the Font Awesome Free 6.5.2 icons (CC BY 4.0).
 
