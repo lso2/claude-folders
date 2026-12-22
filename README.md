@@ -471,7 +471,7 @@ Claude's response here...
 
 ## Contributing
 
-Pull requests are welcome. Contributed code becomes part of Claude Folders and belongs to PlexPixel. [CONTRIBUTING.md](.github/CONTRIBUTING.md) has the terms.
+Pull requests are welcome. See [CONTRIBUTING.md](.github/CONTRIBUTING.md).
 
 1. Fork the repository
 2. Create a feature branch (`git checkout -b feature/amazing-feature`)
@@ -487,14 +487,7 @@ Pull requests are welcome. Contributed code becomes part of Claude Folders and b
 
 ## License
 
-Copyright (C) 2026 PlexPixel
-
-Claude Folders is source-available under the PlexPixel Community License 1.0. The full text is in [LICENSE](LICENSE), and it is the text that applies.
-
-- **Allowed:** using Claude Folders for free at home and at work, reading the code, loading it unmodified, changing a copy for your own personal, non-work use as one person, and forking it to send a pull request.
-- **Not allowed:** using a changed copy for work, publishing, sharing, renaming or selling a copy or a modified version, publishing patches or prompts that make one, using the code in another product, and using AI to turn the code into another product.
-
-The Claude Folders and PlexPixel names and logos are not licensed.
+Copyright (C) 2026 PlexPixel. All rights reserved. See [LICENSE](LICENSE).
 
 Third-party parts are under their own licenses: acorn (MIT, `node_modules/acorn/LICENSE`) and the Font Awesome Free 6.5.2 icons (CC BY 4.0).
 
