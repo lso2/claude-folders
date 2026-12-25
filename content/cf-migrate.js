@@ -1,10 +1,10 @@
 // content/cf-migrate.js
 // Plans which exported chats and Cowork sessions of other accounts are imported into this login.
-// Globals: cfOtherAccountsWithChats, cfMigrationRows, cfMigrationFolderId, cfMigrationContext, cfPlanMigration,
-//          cfMigrationSummary
+// Globals: cfOtherAccountsWithChats, cfMigrationRows, cfMigrationFolderId, cfMigrationContext, cfMigrationGroups,
+//          cfPlanMigration, cfMigrationSummary
 // Depends on: lib/chat-markdown.js (exportIdOfFilename, exportIdPrefix), lib/cowork-api.js (isCoworkSessionId),
 //             content/cf-account-view.js (cfViewAccounts), content/cf-import-registry.js (cfLoadImported),
-//             content/cf-text.js (cfHash)
+//             content/cf-text.js (cfHash), content/cf-import-groups.js (cfReadGroupModes, cfImportGroupKey)
 // Notes: docs/notes/content/cf-migrate.js.md
 
 // Other accounts with chats in their folders, in the order the background listed them
@@ -27,7 +27,7 @@ function cfMigrationFolderId(category, name) {
 }
 
 // Read once per dialog: the export files of the data folder by id prefix, the import registry, this login's
-// chat ids and the ids its imported chats came from, and the organization the new chats are started in
+// chat ids and the ids its imported chats came from, the organization the new chats are started in, and the groups' modes
 async function cfMigrationContext() {
   const listing = await chrome.runtime.sendMessage({ action: 'listExports' });
   if (!listing || !listing.success) throw new Error('the data folder was not listed: ' + ((listing && listing.error) || 'the background answered nothing'));
@@ -38,32 +38,56 @@ async function cfMigrationContext() {
   });
   const imported = await cfLoadImported();
   const own = new Set();
-  const importedHere = new Set();
+  const importedHere = new Map();
   folders.forEach(f => (f.chats || []).forEach(c => {
     own.add(c.id);
     const from = c.importedFrom || {};
-    if (from.chatId) importedHere.add(from.chatId);
-    if (from.coworkSessionId) importedHere.add(from.coworkSessionId);
+    if (from.chatId) importedHere.set(from.chatId, c.id);
+    if (from.coworkSessionId) importedHere.set(from.coworkSessionId, c.id);
   }));
   const orgId = await window.chatExporter.getActiveOrganizationId();
-  return { byPrefix, imported, own, importedHere, orgId };
+  return { byPrefix, imported, own, importedHere, orgId, groupModes: await cfReadGroupModes() };
+}
+
+// The sidebar groups of the accounts, from the folders linked to them: { groups: [{ key, name, mode }], keyOf }, with
+// keyOf the group's key by folder. Groups with the same name and mode become one. A group whose mode this browser
+// never read counts as a Cowork group when all of its chats are Cowork sessions.
+function cfMigrationGroups(accounts, modes) {
+  const groups = new Map();
+  const keyOf = new Map();
+  accounts.forEach(account => (account.folders || []).filter(f => f.groupId).forEach(folder => {
+    const chats = folder.chats || [];
+    const mode = folder.groupId in modes ? modes[folder.groupId]
+      : (chats.length && chats.every(c => isCoworkSessionId(c.id)) ? 'cowork' : null);
+    const key = cfImportGroupKey(folder.name, mode);
+    if (!groups.has(key)) groups.set(key, { key, name: folder.name, mode });
+    keyOf.set(folder, key);
+  }));
+  return { groups: Array.from(groups.values()), keyOf };
 }
 
 // Each chat of the accounts goes to the queue, or is counted as imported before, as also in this login's
-// folders, or as having no export file. A chat listed twice is counted once. The request style is added
-// when the run starts.
+// folders, or as having no export file. A chat listed twice is counted once. placed lists the chats imported before
+// that are in a group of the other account. The request is added when the run starts.
 function cfPlanMigration(accounts, context) {
-  const plan = { items: [], chats: 0, tasks: 0, imported: 0, alsoHere: 0, noExport: 0 };
+  const { groups, keyOf } = cfMigrationGroups(accounts, context.groupModes);
+  const plan = { items: [], chats: 0, tasks: 0, imported: 0, alsoHere: 0, noExport: 0, groups, placed: [] };
   const seen = new Set();
   for (const { chat, folder, account } of cfMigrationRows(accounts)) {
     if (seen.has(chat.id)) continue;
     seen.add(chat.id);
-    if ((context.imported[chat.id] && context.imported[chat.id].chatId) || context.importedHere.has(chat.id)) { plan.imported++; continue; }
+    const group = keyOf.get(folder) || null;
+    const earlier = context.importedHere.get(chat.id) || (context.imported[chat.id] && context.imported[chat.id].chatId);
+    if (earlier) {
+      plan.imported++;
+      if (group && context.own.has(earlier)) plan.placed.push({ chatId: earlier, group });
+      continue;
+    }
     if (context.own.has(chat.id)) { plan.alsoHere++; continue; }
     const filename = context.byPrefix.get(exportIdPrefix(chat.id).toLowerCase());
     if (!filename) { plan.noExport++; continue; }
     const common = {
-      filename, title: chat.title || 'Untitled', orgId: context.orgId, accountKey: account.key, migrated: true,
+      filename, title: chat.title || 'Untitled', orgId: context.orgId, accountKey: account.key, migrated: true, group,
       folderId: cfMigrationFolderId(folder.category, folder.name), folderName: folder.name || 'Imported', category: folder.category || 'Imported'
     };
     if (isCoworkSessionId(chat.id)) {

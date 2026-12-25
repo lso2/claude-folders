@@ -1,98 +1,95 @@
 // content/cf-import-controls.js
-// The import run's Pause, Resume and Stop on the progress bar.
-// Globals: CF_IMPORT_STOP_KEY, CF_IMPORT_PAUSE_KEY, cfImportStopRequested, cfImportPauseRequested, cfImportProgress,
-//          cfPauseImport, cfImportPausedText, cfShowImportPaused, cfResumePausedImport, cfStopPausedImport
+// The import run's progress bar with Pause, Resume, Stop and the × that hides the bar.
+// Globals: CF_IMPORT_STOP_KEY, CF_IMPORT_PAUSE_KEY, CF_IMPORT_HIDE_KEY, cfImportStopRequested, cfImportPauseReason,
+//          cfClearImportFlags, cfPauseImport, cfResumeImportRun, cfStopImport, cfHideImportBar, cfRevealImportBar,
+//          cfImportBarText, cfShowImportBar
 // Depends on: content/cf-notify.js (showSyncProgressBar, hideSyncProgressBar), content/cf-import-record.js
-//             (cfImportRunNote), content/cf-monitor.js (syncInProgress), content/cf-import.js (cfLoadImportQueue,
-//             cfSaveImportQueue, cfImportOwnerToken, cfRunImportStep, cfFinishImportRun)
+//             (cfImportRunNote), content/cf-import.js (cfImportLive)
 // Notes: docs/notes/content/cf-import-controls.js.md
 
-// Set in the run's tab by the Stop button. The run ends after the chat in progress.
+// The flags are in the run tab's sessionStorage and apply on each page the run loads.
+// Stop starts no further chat, and the run ends once the started ones are finished.
 const CF_IMPORT_STOP_KEY = 'cf-import-stop';
-// Set in the run's tab by the Pause button. The run pauses after the chat in progress, before the next one is sent.
+// 'request' after Pause, 'batch' at the end of a batch. No chat is started until Resume.
 const CF_IMPORT_PAUSE_KEY = 'cf-import-pause';
+const CF_IMPORT_HIDE_KEY = 'cf-import-hide';
 
 function cfImportStopRequested() {
   return sessionStorage.getItem(CF_IMPORT_STOP_KEY) === '1';
 }
 
-function cfImportPauseRequested() {
-  return sessionStorage.getItem(CF_IMPORT_PAUSE_KEY) === '1';
+function cfImportPauseReason() {
+  return sessionStorage.getItem(CF_IMPORT_PAUSE_KEY);
 }
 
-// While a chat is in progress the bar has Pause and Stop. Both take effect after that chat.
-function cfImportProgress(text) {
-  cfImportRunNote(text);
-  if (cfImportStopRequested()) {
-    showSyncProgressBar(`${text}. Stopping after this one.`);
-    return;
-  }
-  const stop = { key: 'stop', label: 'Stop', onClick: () => {
-    sessionStorage.setItem(CF_IMPORT_STOP_KEY, '1');
-    console.log('[IMPORT] Stop requested');
-    cfImportProgress(text);
-  } };
-  if (cfImportPauseRequested()) {
-    showSyncProgressBar(`${text}. Pausing after this one.`, [stop]);
-    return;
-  }
-  const pause = { key: 'pause', label: 'Pause', onClick: () => {
-    sessionStorage.setItem(CF_IMPORT_PAUSE_KEY, '1');
-    console.log('[IMPORT] Pause requested');
-    cfImportProgress(text);
-  } };
-  showSyncProgressBar(text, [pause, stop]);
+function cfClearImportFlags() {
+  [CF_IMPORT_STOP_KEY, CF_IMPORT_PAUSE_KEY, CF_IMPORT_HIDE_KEY].forEach(key => sessionStorage.removeItem(key));
 }
 
-// reason: 'request' after the Pause button, 'batch' at the end of a batch of the size chosen in the import dialog
-async function cfPauseImport(queue, reason) {
+// The end of a batch shows a hidden bar again, for its Resume
+function cfPauseImport(reason) {
+  sessionStorage.setItem(CF_IMPORT_PAUSE_KEY, reason);
+  if (reason === 'batch') sessionStorage.removeItem(CF_IMPORT_HIDE_KEY);
+  console.log('[IMPORT] Paused:', reason);
+  cfShowImportBar();
+}
+
+function cfResumeImportRun() {
   sessionStorage.removeItem(CF_IMPORT_PAUSE_KEY);
-  queue.paused = reason;
-  await cfSaveImportQueue(queue);
-  console.log('[IMPORT] Paused after', queue.index, 'of', queue.items.length, reason === 'batch' ? 'at the end of a batch' : 'after Pause was clicked');
-  cfShowImportPaused(queue);
+  console.log('[IMPORT] Resumed');
+  cfShowImportBar();
+  if (cfImportLive) cfImportLive.wake();
 }
 
-function cfImportPausedText(queue) {
-  const done = `${queue.index} of ${queue.items.length}`;
-  if (queue.paused !== 'batch') return `Paused after ${done}`;
-  return `Paused after batch ${queue.index / queue.batchSize} of ${Math.ceil(queue.items.length / queue.batchSize)} (${done})`;
-}
-
-// The run is paused until Resume or Stop is clicked. After a reload of this tab, cfResumeImport shows this bar again.
-function cfShowImportPaused(queue) {
-  syncInProgress = true;
-  const text = cfImportPausedText(queue);
-  cfImportRunNote(`${text}. Resume or Stop is on the progress bar in the claude.ai tab.`);
-  showSyncProgressBar(text, [
-    { key: 'resume', label: 'Resume', onClick: () => cfResumePausedImport().catch(e => console.log('[IMPORT] Resume failed:', e.message)) },
-    { key: 'stop', label: 'Stop', onClick: () => cfStopPausedImport().catch(e => console.log('[IMPORT] Stop failed:', e.message)) }
-  ], true);
-}
-
-// The next chat is started on /new
-async function cfResumePausedImport() {
-  const queue = await cfLoadImportQueue();
-  if (!queue || queue.owner !== cfImportOwnerToken(false) || !queue.paused) {
-    console.log('[IMPORT] This tab has no paused import run to resume');
-    hideSyncProgressBar();
-    return;
-  }
-  queue.paused = null;
-  await cfSaveImportQueue(queue);
-  console.log('[IMPORT] Resumed at', queue.index + 1, 'of', queue.items.length);
-  if (window.location.pathname === '/new') await cfRunImportStep(queue);
-  else window.location.assign('/new');
-}
-
-async function cfStopPausedImport() {
-  const queue = await cfLoadImportQueue();
-  if (!queue || queue.owner !== cfImportOwnerToken(false)) {
-    console.log('[IMPORT] This tab has no import run to stop');
-    hideSyncProgressBar();
-    return;
-  }
+function cfStopImport() {
   sessionStorage.setItem(CF_IMPORT_STOP_KEY, '1');
-  console.log('[IMPORT] Stopped while paused');
-  await cfFinishImportRun(queue);
+  sessionStorage.removeItem(CF_IMPORT_PAUSE_KEY);
+  console.log('[IMPORT] Stop requested');
+  cfShowImportBar();
+  if (cfImportLive) cfImportLive.wake();
+}
+
+function cfHideImportBar() {
+  sessionStorage.setItem(CF_IMPORT_HIDE_KEY, '1');
+  hideSyncProgressBar();
+}
+
+// Import from another account shows the bar of the run in this tab again
+function cfRevealImportBar() {
+  sessionStorage.removeItem(CF_IMPORT_HIDE_KEY);
+  cfShowImportBar();
+}
+
+function cfImportBarText(live) {
+  const queue = live.queue;
+  const total = queue.items.length;
+  const running = queue.active.length;
+  const replies = `${running} ${running === 1 ? 'reply' : 'replies'}`;
+  const sending = live.sending ? `, sending ${queue.index + 1}` : '';
+  if (cfImportStopRequested()) return `Stopping${sending}${running ? `, waiting for ${replies}` : ''}`;
+  const pause = cfImportPauseReason();
+  if (pause) {
+    const batch = pause === 'batch' ? ` batch ${queue.index / queue.batchSize} of ${Math.ceil(total / queue.batchSize)},` : '';
+    return `Paused after${batch} ${queue.index} of ${total}${sending}${running ? `, ${replies} running` : ''}`;
+  }
+  if (live.sending) return `Importing ${queue.index + 1} of ${total}${running ? ` (${running} running)` : ''}: ${live.sending}`;
+  if (queue.groups.length && !queue.groupIds) return `Recreating ${queue.groups.length} group${queue.groups.length === 1 ? '' : 's'}`;
+  if (running) return `Started ${queue.index} of ${total}, waiting for ${replies}`;
+  return `Importing ${Math.min(queue.index + 1, total)} of ${total}`;
+}
+
+// Also writes the text to the run record the popup and the organizer read
+function cfShowImportBar() {
+  const live = cfImportLive;
+  if (!live) return;
+  const text = cfImportBarText(live);
+  cfImportRunNote(text);
+  if (sessionStorage.getItem(CF_IMPORT_HIDE_KEY)) return;
+  const pause = { key: 'pause', label: 'Pause', onClick: () => cfPauseImport('request') };
+  const resume = { key: 'resume', label: 'Resume', onClick: cfResumeImportRun };
+  const stop = { key: 'stop', label: 'Stop', onClick: cfStopImport };
+  const close = { key: 'close', label: '\u00d7', title: 'Hide this bar. The import keeps running, and Import from another account in the Folders panel shows the bar again.', onClick: cfHideImportBar };
+  const paused = !!cfImportPauseReason();
+  if (cfImportStopRequested()) showSyncProgressBar(text, [close]);
+  else showSyncProgressBar(text, [paused ? resume : pause, stop, close], paused);
 }

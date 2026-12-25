@@ -690,16 +690,23 @@ a.cf-group-inline-chat:hover {
   pointer-events: none;
 }
 
-body:has(#cf-sync-progress) .cf-notice-stack,
 body:has(#claude-folders-sync-notification) .cf-notice-stack {
   bottom: 84px;
 }
 
+/* An import's result is shown at the top, clear of Claude's message box */
+body .cf-notice-stack:has([data-cf-notice="import"]) {
+  top: 12px;
+  bottom: auto;
+}
+
+body:has(#cf-sync-progress) .cf-notice-stack:has([data-cf-notice="import"]) {
+  top: 72px;
+}
+
 /* While a bar is at the bottom of the window, the end of the panel's list and of the folder pane's list can
    scroll above it */
-body:has(#cf-sync-progress) .folders-panel-content,
 body:has(#claude-folders-sync-notification) .folders-panel-content,
-body:has(#cf-sync-progress) .cf-folder-pane-list,
 body:has(#claude-folders-sync-notification) .cf-folder-pane-list {
   padding-bottom: 84px;
 }
@@ -1154,6 +1161,25 @@ body:has(#claude-folders-sync-notification) .cf-folder-pane-list {
   cursor: pointer;
 }
 
+.cf-import-box .cf-import-option[hidden] {
+  display: none;
+}
+
+.cf-import-box .cf-import-text {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border: 1px solid #4d4d4a;
+  border-radius: 6px;
+  background: #1f1e1d;
+  color: #e8e6e3;
+  font-size: 13px;
+  line-height: 1.5;
+  font-family: inherit;
+  resize: vertical;
+}
+
 .cf-import-box .cf-import-option input[type="radio"],
 .cf-import-box .cf-import-option input[type="checkbox"] {
   appearance: auto;
@@ -1163,7 +1189,7 @@ body:has(#claude-folders-sync-notification) .cf-folder-pane-list {
   accent-color: var(--cf-orange);
 }
 
-.cf-import-box .cf-import-batch-size {
+.cf-import-box .cf-import-number {
   width: 64px;
   box-sizing: border-box;
   padding: 4px 6px;
@@ -1175,7 +1201,7 @@ body:has(#claude-folders-sync-notification) .cf-folder-pane-list {
   font-family: inherit;
 }
 
-.cf-import-box .cf-import-batch-size:disabled {
+.cf-import-box .cf-import-number:disabled {
   opacity: 0.5;
 }
 
@@ -1184,6 +1210,10 @@ body:has(#claude-folders-sync-notification) .cf-folder-pane-list {
   font-size: 12px;
   line-height: 1.5;
   color: #9c9a92;
+}
+
+.cf-import-box .cf-import-text-note {
+  margin: 6px 0 14px;
 }
 
 /* Import buttons above a project's shared chats and above the Chats and tasks list.

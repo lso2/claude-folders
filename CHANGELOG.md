@@ -2,6 +2,22 @@
 
 All notable changes to Claude Folders.
 
+## 1.9.0
+
+**Import from another account**
+
+- The other account's sidebar groups are recreated, and imported chats are placed in them.
+- Several chats can be imported at the same time, 3 by default.
+- The text of the Short and Reconstruct requests can be edited before importing.
+- Shortened the default text of both requests.
+- Saved images and files can be attached with the Short request too.
+- Pause and Resume take effect right away.
+- The import's progress bar can be hidden with ×.
+
+**Progress bar**
+
+- Moved the sync and import progress bar to the top of the page.
+
 ## 1.8.0
 
 **Exports**

@@ -260,7 +260,8 @@ Or download and extract the ZIP file.
 
 - Each Claude login has its own folders, in its own `data.<account>.json` in the same data folder
 - The account dropdown in the Folders panel, the popup, and the organizer shows **All accounts** or one account
-- Click **Import from another account** under the account dropdown to start that account's chats as new chats in this one, each with its export attached. With the **Reconstruct** request, the chat's saved images and files are attached too. The progress bar has **Pause**, **Resume**, and **Stop**
+- Click **Import from another account** under the account dropdown to start that account's chats as new chats in this one, each with its export attached. The request's text can be edited, the chat's saved images and files can be attached, and several chats can run at the same time. The progress bar has **Pause**, **Resume**, and **Stop**
+- The other account's sidebar groups are recreated in this account, with the imported chats in them
 - The imported chats are filed in folders of the same names, or in new folders of those names
 
 ### Offline Library

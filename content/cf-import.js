@@ -1,20 +1,20 @@
 // content/cf-import.js
-// Imports each queued shared chat or Cowork export into this account with its transcript attached.
-// Globals: CF_IMPORT_OWNER_KEY, CF_REPLY_WAIT_MS, cfImportOwnerToken, cfLoadImportQueue, cfSaveImportQueue,
-//          cfImportPrompt, cfImportSourceId, cfShareImportSource, cfImportSource, cfImportSharePage,
-//          cfStartImportRun, cfResumeImport, cfRunImportStep, cfRenameImportedChat, cfFinishImportStep,
-//          cfAdvanceImport, cfImportNoun, cfFinishImportRun
+// Runs an import: starts each queued chat in this account with its transcript attached, several at the same time.
+// Globals: CF_IMPORT_OWNER_KEY, cfImportLive, cfImportOwnerToken, cfLoadImportQueue, cfSaveImportQueue, cfImportPrompt,
+//          cfImportSourceId, cfShareImportSource, cfImportSource, cfImportSharePage, cfStartImportRun, cfResumeImport,
+//          cfRunImport, cfSendImport, cfImportNoun, cfFinishImportRun
 // Depends on: lib/share-snapshots.js, lib/chat-markdown.js, lib/cowork-api.js, content/cf-composer.js,
-//             content/cf-import-registry.js, content/cf-cowork-import.js, content/cf-migrate-source.js,
-//             content/cf-disk.js, content/cf-notify.js, content/cf-panel.js (cfClosePanel), content/cf-import-controls.js,
-//             content/cf-import-record.js (cfImportRunFinish)
+//             content/cf-import-registry.js, content/cf-cowork-import.js, content/cf-migrate-source.js, content/cf-disk.js,
+//             content/cf-import-watch.js, content/cf-import-groups.js, content/cf-import-controls.js,
+//             content/cf-import-record.js (cfImportRunFinish), content/cf-notify.js, content/cf-panel.js (cfClosePanel)
 // Notes: docs/notes/content/cf-import.js.md
 
 // A run is resumed only in the tab whose sessionStorage has this token
 const CF_IMPORT_OWNER_KEY = 'cf-import-owner';
 
-// Longest wait for Claude's reply before the run's next item is started
-const CF_REPLY_WAIT_MS = 5 * 60 * 1000;
+// The run in progress on this page, or null: { queue, sending, composerUsed, wake }. sending is the title of the chat
+// being sent. wake() has the run look at its state again.
+let cfImportLive = null;
 
 function cfImportOwnerToken(create) {
   let token = sessionStorage.getItem(CF_IMPORT_OWNER_KEY);
@@ -122,24 +122,34 @@ async function cfImportSharePage(btn, snapshotId) {
   }
 }
 
-// options.batchSize: the run pauses after each batch of this many items. Without it the run goes to the end.
+// options.parallel: the number of chats running at the same time, 1 without it. options.batchSize: the run pauses after
+// each batch of this many items. options.groups and options.placed: content/cf-import-groups.js.
 async function cfStartImportRun(items, options) {
-  sessionStorage.removeItem(CF_IMPORT_STOP_KEY);
-  sessionStorage.removeItem(CF_IMPORT_PAUSE_KEY);
+  if (cfImportLive) {
+    cfRevealImportBar();
+    return;
+  }
+  const chosen = options || {};
+  cfClearImportFlags();
   const queue = {
     owner: cfImportOwnerToken(true),
     items,
     index: 0,
     stage: 'compose',
-    chatId: null,
+    active: [],
     results: [],
-    batchSize: (options && options.batchSize) || 0,
-    paused: null,
+    parallel: chosen.parallel || 1,
+    batchSize: chosen.batchSize || 0,
+    batchHeld: 0,
+    groups: chosen.groups || [],
+    placed: chosen.placed || [],
+    groupIds: null,
+    groupsFailed: false,
     startedAt: new Date().toISOString()
   };
   await cfSaveImportQueue(queue);
   cfClosePanel();
-  if (window.location.pathname === '/new') await cfRunImportStep(queue);
+  if (window.location.pathname === '/new') await cfRunImport(queue);
   else window.location.assign('/new');
 }
 
@@ -147,18 +157,9 @@ async function cfStartImportRun(items, options) {
 async function cfResumeImport() {
   const queue = await cfLoadImportQueue();
   if (!queue || queue.owner !== cfImportOwnerToken(false)) return;
-  if (queue.paused) {
-    cfShowImportPaused(queue);
-    return;
-  }
-  const path = window.location.pathname;
-  if (queue.stage === 'compose') {
-    if (path === '/new') await cfRunImportStep(queue);
-    else window.location.assign('/new');
-    return;
-  }
-  if (queue.stage === 'sent' && (path === `/chat/${queue.chatId}` || path === `/cowork/${queue.chatId}`)) {
-    await cfFinishImportStep(queue);
+  if (!Array.isArray(queue.active)) {
+    console.log('[IMPORT] The stored run was started by an earlier version and is not continued');
+    await cfSaveImportQueue(null);
     return;
   }
   // A reload mid-send leaves the message's fate unknown. The item is recorded as
@@ -166,27 +167,59 @@ async function cfResumeImport() {
   if (queue.stage === 'sending') {
     const item = queue.items[queue.index];
     queue.results.push({ sourceId: cfImportSourceId(item), title: item.title, error: 'the page was reloaded while the message was being sent' });
+    queue.index++;
+    queue.stage = 'compose';
+    await cfSaveImportQueue(queue);
   }
-  await cfAdvanceImport(queue);
+  await cfRunImport(queue);
 }
 
-async function cfRunImportStep(queue) {
-  // A Stop or Pause clicked while the next page loaded takes effect before anything is sent
-  if (cfImportStopRequested()) {
-    await cfFinishImportRun(queue);
-    return;
-  }
-  if (cfImportPauseRequested()) {
-    await cfPauseImport(queue, 'request');
-    return;
-  }
-  const item = queue.items[queue.index];
-  const position = `${queue.index + 1} of ${queue.items.length}`;
+// One pass starts one chat or waits. A wait ends when a started chat is finished, or on Pause, Resume or Stop.
+// Each chat is started on a freshly loaded /new, and the replies of the earlier ones go on in the meantime.
+async function cfRunImport(queue) {
+  const live = cfImportLive = { queue, sending: '', composerUsed: false, wake: () => {} };
   syncInProgress = true;
-  cfImportProgress(`Importing ${position}: ${item.title}`);
+  cfShowImportBar();
+  if (queue.groups.length && !queue.groupIds) await cfPrepareImportGroups(queue);
+  queue.active.forEach(entry => cfWatchImport(live, entry));
+  for (;;) {
+    const woken = new Promise(resolve => { live.wake = resolve; });
+    const left = queue.items.length - queue.index;
+    if (!queue.active.length && (!left || cfImportStopRequested())) {
+      await cfFinishImportRun(queue);
+      return;
+    }
+    if (left && !cfImportStopRequested() && !cfImportPauseReason()) {
+      if (queue.batchSize > 0 && queue.index > queue.batchHeld && queue.index % queue.batchSize === 0) {
+        queue.batchHeld = queue.index;
+        await cfSaveImportQueue(queue);
+        cfPauseImport('batch');
+      } else if (queue.active.length < queue.parallel && !queue.active.some(entry => entry.unsaved)) {
+        if (window.location.pathname !== '/new' || live.composerUsed) {
+          await cfSaveImportQueue(queue);
+          window.location.assign('/new');
+          return;
+        }
+        await cfSendImport(live);
+        continue;
+      }
+    }
+    cfShowImportBar();
+    await woken;
+  }
+}
+
+// Sends the next chat of the queue. A Pause or Stop clicked before the transcript is attached leaves the chat unsent.
+async function cfSendImport(live) {
+  const queue = live.queue;
+  const item = queue.items[queue.index];
+  live.sending = item.title;
+  cfShowImportBar();
   try {
     const source = await cfImportSource(item);
-    // A shared chat is saved to the data folder first. A Cowork export is already there.
+    if (cfImportStopRequested() || cfImportPauseReason()) return;
+    live.composerUsed = true;
+    // A shared chat is saved to the data folder first. An export of another account is already there.
     if (source.exportMarkdown) await cfSaveExport(source.filename, source.exportMarkdown, null);
 
     const surfaceName = source.surface === 'cowork' ? 'Cowork' : 'Chat';
@@ -200,105 +233,32 @@ async function cfRunImportStep(queue) {
 
     queue.stage = 'sending';
     await cfSaveImportQueue(queue);
-    // The send button stays disabled while the attachments upload, and a full import's files take longer
+    // The send button stays disabled while the attachments upload, and a chat's saved files take longer
     const sendWaitMs = source.attachFiles && source.attachFiles.length ? 180000 : 60000;
     if (!await cfSendWhenReady(sendWaitMs, composer.input, source.prompt)) throw new Error(`for ${sendWaitMs / 1000} seconds, the send button was missing or disabled, or the message box did not show the request`);
     const chatId = await cfWaitForNewConversation(60000);
     if (!chatId) throw new Error('the page address did not change to a new chat or Cowork task within 60 seconds of sending');
-    const cowork = isCoworkSessionId(chatId);
 
-    queue.stage = 'sent';
-    queue.chatId = chatId;
-    await cfSaveImportQueue(queue);
-    const now = new Date().toISOString();
-    await cfRecordImported(source.sourceId, { chatId, title: item.title, via: item.migrated ? 'migration' : 'import', importedAt: now });
-    await chrome.runtime.sendMessage({
-      action: 'fileImportedChat',
-      folderId: source.folderId,
-      folderName: source.folderName,
-      category: source.category,
-      chat: {
-        id: chatId,
-        title: item.title,
-        url: cowork ? coworkSessionUrl(chatId) : `https://claude.ai/chat/${chatId}`,
-        date: now.split('T')[0],
-        updatedAt: now,
-        relativeDate: 'Just now',
-        snippet: '',
-        projectId: null,
-        starred: false,
-        orgId: item.orgId,
-        orgName: null,
-        tags: cowork ? ['cowork', 'imported'] : ['imported'],
-        importedFrom: source.importedFrom
-      }
-    });
+    const entry = cfImportEntry(queue, item, source, chatId);
+    queue.active.push(entry);
     queue.results.push({ sourceId: source.sourceId, title: item.title, chatId, filesUnread: source.filesUnread || 0 });
+    queue.index++;
+    queue.stage = 'compose';
     await cfSaveImportQueue(queue);
-    await cfFinishImportStep(queue);
+    cfWatchImport(live, entry);
+    await cfRecordImported(source.sourceId, { chatId, title: item.title, via: item.migrated ? 'migration' : 'import', importedAt: entry.sentAt });
   } catch (e) {
     console.log('[IMPORT]', item.title, '-', e.message);
-    queue.results.push({ sourceId: cfImportSourceId(item), title: item.title, error: e.message });
-    await cfAdvanceImport(queue);
+    if (queue.items[queue.index] === item) {
+      queue.results.push({ sourceId: cfImportSourceId(item), title: item.title, error: e.message });
+      queue.index++;
+      queue.stage = 'compose';
+      live.composerUsed = true;
+      await cfSaveImportQueue(queue);
+    }
+  } finally {
+    live.sending = '';
   }
-}
-
-// Claude titles a new chat from its first exchange. The import waits until that title
-// is in the conversation list, then replaces it with the shared chat's own title.
-async function cfRenameImportedChat(orgId, chatId, title) {
-  for (let i = 0; i < 20; i++) {
-    const res = await fetch(`/api/organizations/${orgId}/chat_conversations?limit=20&offset=0`);
-    const list = res.ok ? await res.json() : [];
-    const entry = Array.isArray(list) ? list.find(c => c.uuid === chatId) : null;
-    if (entry && entry.name) break;
-    await cfSleep(1000);
-  }
-  const put = await fetch(`/api/organizations/${orgId}/chat_conversations/${chatId}`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name: title })
-  });
-  if (!put.ok) console.log('[IMPORT] Renaming', chatId, 'returned', put.status);
-  return put.ok;
-}
-
-// The next import is started only after Claude's reply in this one is finished. A Cowork
-// task's turn is read from its event log, a chat's from the page.
-async function cfFinishImportStep(queue) {
-  const item = queue.items[queue.index];
-  const cowork = isCoworkSessionId(queue.chatId);
-  cfImportProgress(`Waiting for Claude's reply to ${item.title}`);
-  const done = cowork
-    ? await cfWaitForCoworkTurn(queue.chatId, item.orgId, CF_REPLY_WAIT_MS)
-    : await cfWaitForReplyDone(CF_REPLY_WAIT_MS);
-  if (!done) console.log('[IMPORT] Reply still running after', CF_REPLY_WAIT_MS / 60000, 'minutes; moving on');
-  try {
-    if (cowork) await renameCoworkSession(queue.chatId, item.title, item.orgId);
-    else await cfRenameImportedChat(item.orgId, queue.chatId, item.title);
-  } catch (e) {
-    console.log('[IMPORT] Could not rename', queue.chatId, '-', e.message);
-  }
-  await cfAdvanceImport(queue);
-}
-
-async function cfAdvanceImport(queue) {
-  queue.index++;
-  queue.stage = 'compose';
-  queue.chatId = null;
-  if (queue.index >= queue.items.length || cfImportStopRequested()) {
-    await cfFinishImportRun(queue);
-    return;
-  }
-  if (cfImportPauseRequested()) {
-    await cfPauseImport(queue, 'request');
-    return;
-  }
-  if (queue.batchSize > 0 && queue.index % queue.batchSize === 0) {
-    await cfPauseImport(queue, 'batch');
-    return;
-  }
-  await cfSaveImportQueue(queue);
-  window.location.assign('/new');
 }
 
 function cfImportNoun(items) {
@@ -310,8 +270,8 @@ function cfImportNoun(items) {
 async function cfFinishImportRun(queue) {
   await cfSaveImportQueue(null);
   const stopped = cfImportStopRequested() && queue.index < queue.items.length;
-  sessionStorage.removeItem(CF_IMPORT_STOP_KEY);
-  sessionStorage.removeItem(CF_IMPORT_PAUSE_KEY);
+  cfClearImportFlags();
+  cfImportLive = null;
   syncInProgress = false;
   hideSyncProgressBar();
   const done = queue.results.filter(r => r.chatId);
@@ -331,6 +291,11 @@ async function cfFinishImportRun(queue) {
   // A file of a chat's files folder that was too large or not readable went without it (content/cf-import-files.js)
   const unread = done.reduce((n, r) => n + (r.filesUnread || 0), 0);
   if (unread) message += ` ${unread} of the chats' saved ${unread === 1 ? 'file' : 'files'} couldn't be attached.`;
+  const waiting = done.filter(r => r.unanswered).length;
+  if (waiting) message += ` ${waiting} had no finished reply after ${CF_REPLY_WAIT_MS / 60000} minutes.`;
+  const ungrouped = done.filter(r => r.ungrouped).length;
+  if (queue.groupsFailed) message += ' The groups couldn\'t be recreated this time. Starting the import again tries them again.';
+  else if (ungrouped) message += ` ${ungrouped} couldn't be placed in ${ungrouped === 1 ? 'its group' : 'their groups'} this time. Starting the import again tries again.`;
   cfImportRunFinish([message], stopped ? 'Stopped in the claude.ai tab.' : null);
-  cfNotifyAction('import', message, [], failed.length > 0);
+  cfNotifyAction('import', message, [], failed.length > 0 || queue.groupsFailed || ungrouped > 0);
 }

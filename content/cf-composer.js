@@ -61,7 +61,7 @@ function cfSurfaceChecked(label) {
     .some(el => cfStripGlyphs(el.textContent).toLowerCase() === label && el.getAttribute('aria-checked') === 'true');
 }
 
-// Sets the transcript, and the extra files of a full import (content/cf-import-files.js), on Claude's own upload input
+// Sets the transcript, and the extra files of an import (content/cf-import-files.js), on Claude's own upload input
 // in one change; the page's change handler attaches them. The send button waits for their uploads (cfSendWhenReady).
 async function cfAttachFile(fileInput, filename, text, extraFiles) {
   const before = document.querySelectorAll(CF_COMPOSER.thumbnail).length;

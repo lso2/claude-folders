@@ -144,19 +144,13 @@ function cfConfirm(title, body, confirmLabel) {
   });
 }
 
-// Progress readout with a fixed width and tabular digits; the geometry history is in the notes.
-// buttons: [{ key, label, onClick, title }] at the bar's right end (the import run's Pause, Resume and Stop, the
-// sync's controls in content/cf-sync-control.js). The key 'close' is drawn as a plain × at the far right.
+// Progress readout at the top of the page, with a fixed width and tabular digits; the geometry history is in the notes.
+// buttons: [{ key, label, onClick, title }] at the bar's right end (content/cf-import-controls.js,
+// content/cf-sync-control.js). The key 'close' is drawn as a plain × at the far right.
 // paused: true shows the pause icon in place of the spinner, 'stopped' shows neither.
 // Pause icon: Font Awesome Free 6.5.2 (https://fontawesome.com/license/free, CC BY 4.0)
 function showSyncProgressBar(message, buttons, paused) {
   let bar = document.getElementById('cf-sync-progress');
-
-  // Determine position based on current page
-  const isInChat = /\/chat\/[a-f0-9-]+/i.test(window.location.pathname);
-  const positionStyle = isInChat
-    ? 'top: 12px; right: 12px; left: auto; transform: none;'
-    : 'bottom: 20px; left: 50%; transform: translateX(-50%);';
 
   if (!bar) {
     bar = document.createElement('div');
@@ -164,7 +158,9 @@ function showSyncProgressBar(message, buttons, paused) {
     bar.innerHTML = `
       <div class="sync-box" style="
         position: fixed;
-        ${positionStyle}
+        top: 12px;
+        left: 50%;
+        transform: translateX(-50%);
         background: var(--cf-orange);
         color: white;
         padding: 12px 20px;

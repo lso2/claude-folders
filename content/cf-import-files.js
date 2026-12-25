@@ -1,5 +1,5 @@
 // content/cf-import-files.js
-// Builds the attachments of a full import from an export's files folder: its pictures first, then its other files, as
+// Builds the file attachments of an import from an export's files folder: its pictures first, then its other files, as
 // many as one message carries, with any files past that packed into one zip.
 // Globals: CF_IMPORT_ATTACH_MAX, CF_IMPORT_PART_MAX_BYTES, CF_IMPORT_TYPES, CF_IMPORT_TEXT_EXT, cfImportAttachName, cfImportPartRank,
 //          cfReadImportPart, cfImportFiles, cfImportFilesSentence
@@ -98,5 +98,5 @@ function cfImportFilesSentence(parts, exportFilename) {
   let text = `The chat's saved files are attached too. Each one is named after its path in the transcript's ${folder} folder, ` +
     `with its slashes turned into hyphens: ${folder}/uploads/image.png is attached as uploads-image.png.`;
   if (parts.zipped) text += ` ${parts.zipped} more files are in ${parts.zipName}, in their folders.`;
-  return text + ' ';
+  return text;
 }

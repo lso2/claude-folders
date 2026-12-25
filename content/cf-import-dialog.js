@@ -1,15 +1,19 @@
 // content/cf-import-dialog.js
-// The dialog that starts an import from another account: the account, the counts, the request and the batch pause.
-// Globals: CF_IMPORT_BATCH_DEFAULT, CF_IMPORT_BATCH_MAX, cfImportDialogChoices, cfImportPlanHtml, cfImportBatchSize,
-//          cfOpenImportDialog
-// Depends on: content/cf-migrate.js, content/cf-migrate-source.js (cfMigrationStyle), content/cf-import.js
-//             (cfStartImportRun), content/cf-account-view.js (cfLoadAccountList, cfOwnAccount), content/cf-disk.js
-//             (cfCheckWriteAccess, cfIsFolderRefusal, cfPromptFolderAccess), content/cf-text.js, lib/storage-keys.js (MIGRATION_REQUEST_KEY)
+// The dialog that starts an import from another account.
+// Globals: CF_IMPORT_BATCH_DEFAULT, CF_IMPORT_BATCH_MAX, CF_IMPORT_PARALLEL_DEFAULT, CF_IMPORT_PARALLEL_MAX,
+//          cfImportDialogChoices, cfImportPlanHtml, cfImportNumber, cfImportOptionsHtml, cfOpenImportDialog
+// Depends on: content/cf-migrate.js, content/cf-migrate-source.js (cfMigrationStyle, CF_IMPORT_REQUESTS), content/cf-import.js
+//             (cfStartImportRun), content/cf-import-groups.js, content/cf-import-controls.js, content/cf-account-view.js,
+//             content/cf-disk.js (cfCheckWriteAccess, cfIsFolderRefusal, cfPromptFolderAccess), content/cf-text.js,
+//             lib/storage-keys.js (MIGRATION_REQUEST_KEY)
 // Notes: docs/notes/content/cf-import-dialog.js.md
 
 // The batch size the dialog opens with, and the largest one it accepts
 const CF_IMPORT_BATCH_DEFAULT = 25;
 const CF_IMPORT_BATCH_MAX = 500;
+// The chats running at the same time
+const CF_IMPORT_PARALLEL_DEFAULT = 3;
+const CF_IMPORT_PARALLEL_MAX = 25;
 
 // [{ value, label, accounts }]: All other accounts when there are 2 or more, then each other account with chats
 function cfImportDialogChoices() {
@@ -32,17 +36,42 @@ function cfImportPlanHtml(plan, accounts) {
   return lines.join('');
 }
 
-// A whole number from 1 to 500. Anything else in the field becomes the nearest of those.
-function cfImportBatchSize(field) {
+// A whole number from 1 to the field's max. A number outside that becomes the nearest of those, and an empty field
+// the number the dialog opened with.
+function cfImportNumber(field) {
   const n = Math.round(Number(field.value));
-  const size = Number.isFinite(n) ? Math.min(CF_IMPORT_BATCH_MAX, Math.max(1, n)) : CF_IMPORT_BATCH_DEFAULT;
-  field.value = String(size);
-  return size;
+  const value = field.value.trim() && Number.isFinite(n) ? Math.min(Number(field.max), Math.max(1, n)) : Number(field.defaultValue);
+  field.value = String(value);
+  return value;
+}
+
+// The request with its text, the files and groups boxes, the number of chats at the same time and the batch pause
+function cfImportOptionsHtml(style) {
+  return `
+      <fieldset class="cf-import-request">
+        <legend class="cf-import-label">Request sent with each chat</legend>
+        <label class="cf-import-option"><input type="radio" name="cf-import-request" value="short"${style === 'short' ? ' checked' : ''}> Short: Claude replies with one line</label>
+        <label class="cf-import-option"><input type="radio" name="cf-import-request" value="full"${style === 'short' ? '' : ' checked'}> Reconstruct: Claude replies with a summary of the chat</label>
+        <textarea class="cf-import-text" rows="6" aria-label="Text of the request" aria-describedby="cf-import-text-note"></textarea>
+        <div class="cf-import-note cf-import-text-note" id="cf-import-text-note">{title} is the chat's title. {files} is a sentence about its attached files.</div>
+      </fieldset>
+      <label class="cf-import-option"><input type="checkbox" class="cf-import-files-on"> Attach each chat's saved images and files</label>
+      <label class="cf-import-option cf-import-groups" hidden><input type="checkbox" class="cf-import-groups-on" checked> <span></span></label>
+      <label class="cf-import-option">Chats running at the same time
+        <input type="number" class="cf-import-number cf-import-parallel" min="1" max="${CF_IMPORT_PARALLEL_MAX}" step="1" value="${CF_IMPORT_PARALLEL_DEFAULT}"></label>
+      <label class="cf-import-option cf-import-batch"><input type="checkbox" class="cf-import-batch-on"> Pause after each batch of
+        <input type="number" class="cf-import-number cf-import-batch-size" min="1" max="${CF_IMPORT_BATCH_MAX}" step="1" value="${CF_IMPORT_BATCH_DEFAULT}" disabled aria-label="Chats in each batch"> chats</label>
+      <div class="cf-import-note">Each chat is started as a new chat in this account, with its export attached. The progress bar has Pause, Resume and Stop.</div>`;
 }
 
 // preselectKey: the account the dialog opens on (the one the panel or the organizer shows), or null for the first
 async function cfOpenImportDialog(preselectKey) {
   if (document.querySelector('.cf-import-overlay')) return;
+  // This tab is running an import: its bar is shown again
+  if (cfImportLive) {
+    cfRevealImportBar();
+    return;
+  }
   const access = await cfCheckWriteAccess();
   if (!access.ok) {
     if (cfIsFolderRefusal(access)) cfPromptFolderAccess(access);
@@ -67,14 +96,7 @@ async function cfOpenImportDialog(preselectKey) {
       <select id="cf-import-from" class="cf-import-select cf-select">${options}</select>
       <div class="cf-import-into">Into ${cfEscapeHtml(cfAccountLabel(cfOwnAccount()))} (signed in here)</div>
       <div class="cf-import-plan" aria-live="polite">Reading the data folder...</div>
-      <fieldset class="cf-import-request">
-        <legend class="cf-import-label">Request sent with each chat</legend>
-        <label class="cf-import-option"><input type="radio" name="cf-import-request" value="short"${style === 'short' ? ' checked' : ''}> Short: Claude replies with one line</label>
-        <label class="cf-import-option"><input type="radio" name="cf-import-request" value="full"${style === 'short' ? '' : ' checked'}> Reconstruct: Claude replies with a summary of the chat</label>
-      </fieldset>
-      <label class="cf-import-option cf-import-batch"><input type="checkbox" class="cf-import-batch-on"> Pause after each batch of
-        <input type="number" class="cf-import-batch-size" min="1" max="${CF_IMPORT_BATCH_MAX}" step="1" value="${CF_IMPORT_BATCH_DEFAULT}" disabled aria-label="Chats in each batch"> chats</label>
-      <div class="cf-import-note">Each chat is started as a new chat in this account, with its export attached, one at a time. The progress bar has Pause and Stop.</div>` : `
+      ${cfImportOptionsHtml(style)}` : `
       <div class="cf-import-plan">No other account has chats in the data folder. Syncing while signed in to another account writes its chats there.</div>`}
       <div class="cf-confirm-actions">
         <button class="cf-confirm-cancel">${choices.length ? 'Cancel' : 'Close'}</button>
@@ -103,9 +125,25 @@ async function cfOpenImportDialog(preselectKey) {
   const start = overlay.querySelector('.cf-import-start');
   const batchOn = overlay.querySelector('.cf-import-batch-on');
   const batchSize = overlay.querySelector('.cf-import-batch-size');
+  const parallel = overlay.querySelector('.cf-import-parallel');
+  const text = overlay.querySelector('.cf-import-text');
+  const filesOn = overlay.querySelector('.cf-import-files-on');
+  const groupsRow = overlay.querySelector('.cf-import-groups');
+  const groupsOn = overlay.querySelector('.cf-import-groups-on');
   from.focus();
+  // Each request has its own text and its own files choice while the dialog is open
+  const requests = {
+    short: { text: CF_IMPORT_REQUESTS.short, files: false },
+    full: { text: CF_IMPORT_REQUESTS.full, files: true }
+  };
+  const chosenStyle = () => overlay.querySelector('input[name="cf-import-request"]:checked').value;
+  const showRequest = () => {
+    text.value = requests[chosenStyle()].text;
+    filesOn.checked = requests[chosenStyle()].files;
+  };
+  showRequest();
   batchOn.addEventListener('change', () => { batchSize.disabled = !batchOn.checked; });
-  batchSize.addEventListener('change', () => cfImportBatchSize(batchSize));
+  [batchSize, parallel].forEach(field => field.addEventListener('change', () => cfImportNumber(field)));
 
   let context;
   try {
@@ -116,24 +154,49 @@ async function cfOpenImportDialog(preselectKey) {
     return;
   }
   let plan = null;
+  // With nothing to import, the button recreates the groups. A request with no text cannot be sent.
+  const showStart = () => {
+    const n = plan.items.length;
+    const groups = groupsOn.checked && plan.groups.length > 0;
+    start.disabled = n ? !text.value.trim() : !groups;
+    start.textContent = n ? `Import ${n}` : (groups ? 'Recreate groups' : 'Import');
+  };
   const replan = () => {
     const choice = choices.find(c => c.value === from.value);
     plan = cfPlanMigration(choice.accounts, context);
     planEl.innerHTML = cfImportPlanHtml(plan, choice.accounts);
-    start.disabled = !plan.items.length;
-    start.textContent = plan.items.length ? `Import ${plan.items.length}` : 'Import';
+    const n = plan.groups.length;
+    groupsRow.hidden = !n;
+    groupsRow.querySelector('span').textContent = n === 1 ? 'Recreate 1 group and place its imported chats in it' : `Recreate ${n} groups and place their imported chats in them`;
+    showStart();
   };
   from.addEventListener('change', replan);
+  groupsOn.addEventListener('change', showStart);
+  text.addEventListener('input', () => {
+    requests[chosenStyle()].text = text.value;
+    showStart();
+  });
+  filesOn.addEventListener('change', () => { requests[chosenStyle()].files = filesOn.checked; });
+  overlay.querySelectorAll('input[name="cf-import-request"]').forEach(radio => radio.addEventListener('change', () => {
+    showRequest();
+    showStart();
+  }));
   replan();
 
   start.addEventListener('click', async () => {
-    const chosen = overlay.querySelector('input[name="cf-import-request"]:checked').value;
-    const batch = batchOn.checked ? cfImportBatchSize(batchSize) : 0;
-    const items = plan.items.map(item => ({ ...item, style: chosen }));
+    const chosen = chosenStyle();
+    const batch = batchOn.checked ? cfImportNumber(batchSize) : 0;
+    const atOnce = cfImportNumber(parallel);
+    const groups = groupsOn.checked ? plan.groups : [];
+    const items = plan.items.map(item => ({ ...item, request: text.value, withFiles: filesOn.checked }));
     close();
+    if (!items.length) {
+      await cfImportGroupsOnly(context.orgId, groups, plan.placed);
+      return;
+    }
     // The choice is also the setting under Import from another account in Settings
     await chrome.storage.local.set({ [MIGRATION_REQUEST_KEY]: chosen });
-    console.log('[IMPORT] From', from.options[from.selectedIndex].text + ':', items.length, 'queued with the', chosen, 'request,', batch ? `pausing after each batch of ${batch}` : 'running to the end');
-    await cfStartImportRun(items, { batchSize: batch });
+    console.log('[IMPORT] From', from.options[from.selectedIndex].text + ':', items.length, 'queued with the', chosen, 'request,', atOnce, 'at the same time,', batch ? `pausing after each batch of ${batch}` : 'running to the end');
+    await cfStartImportRun(items, { batchSize: batch, parallel: atOnce, groups, placed: plan.placed });
   });
 }
