@@ -2,6 +2,25 @@
 
 All notable changes to Claude Folders.
 
+## 1.9.2
+
+**Import from another account**
+
+- Fixed imports failing when claude.ai opened on the other of Chat and Cowork.
+- Fixed a chat's transcript being attached twice after a failed import.
+- Added a choice of model and effort for the imported chats.
+- Added a Default button to the chat list.
+- Each chat in the list can be imported as a chat or as a Cowork task.
+- Imports work on a claude.ai page with one message box for chats and tasks.
+- An import pauses when the message box has your own unsent message.
+- Fixed Cowork tasks counting as finished before Claude's reply.
+- Groups can be recreated in an account that never had any.
+- The Log tab shows the reason a chat wasn't imported.
+
+**Ask Claude to Organize**
+
+- Fixed the request going to the wrong message box when claude.ai opened on Cowork.
+
 ## 1.9.1
 
 **Import from another account**

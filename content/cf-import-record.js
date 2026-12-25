@@ -10,8 +10,10 @@ function cfImportRunNote(text) {
   else cfRunStart('import', text);
 }
 
-// error: why the run ended early, or null
-function cfImportRunFinish(lines, error) {
+// error: why the run ended early, or null. log: the reason of each chat not imported, for the Log tab only
+// (lib/activity-watch.js).
+function cfImportRunFinish(lines, error, log) {
   if (!cfRunState || cfRunState.run !== 'import') cfRunStart('import', '');
+  cfRunState.log = log || [];
   cfRunFinish(lines, [], error);
 }

@@ -81,6 +81,8 @@ const CF_PART_CHECKS = [
   ['content/cf-shell-replay.js', typeof cfRunShellRequest],
   ['content/cf-import-registry.js', typeof cfReconcileImported],
   ['content/cf-import-deleted.js', typeof cfFindDeletedChats],
+  ['content/cf-model-menu.js', typeof cfChooseModel],
+  ['content/cf-import-draft.js', typeof cfImportDraftKind],
   ['content/cf-import.js', typeof cfImportSharePage],
   ['content/cf-import-record.js', typeof cfImportRunNote],
   ['content/cf-import-controls.js', typeof cfShowImportBar],

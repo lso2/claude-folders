@@ -16,11 +16,12 @@ const CF_ORGANIZE_SEND_WAIT_MS = 60000;
 // Longest wait for the answer. Claude's answer for 2,000 titles is a long JSON reply.
 const CF_ORGANIZE_REPLY_WAIT_MS = 10 * 60 * 1000;
 
-// input: the message box holding the pasted request (content/cf-pending.js)
-async function cfSendOrganizeRequest(input, prompt) {
+// The pasted request is in the message box on view (content/cf-pending.js)
+async function cfSendOrganizeRequest(prompt) {
   cfNotifyAction('organize', 'Sending the organize request to Claude.', []);
-  if (!await cfSendWhenReady(CF_ORGANIZE_SEND_WAIT_MS, input, prompt)) {
-    console.log('[ORGANIZE] The request was not sent within', CF_ORGANIZE_SEND_WAIT_MS / 1000, 'seconds: the send button was missing or disabled, or the message box did not show the request');
+  const missing = await cfSendWhenReady(CF_ORGANIZE_SEND_WAIT_MS, prompt);
+  if (missing) {
+    console.log('[ORGANIZE] The request was not sent within', CF_ORGANIZE_SEND_WAIT_MS / 1000, 'seconds:', missing);
     cfNotifyAction('organize', 'The organize request is in the message box. Send it, then paste Claude\'s answer into Apply Claude\'s Response in the Folders panel.', [], true);
     return;
   }

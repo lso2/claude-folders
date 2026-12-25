@@ -1,6 +1,7 @@
 // content/cf-import-list.js
 // The chat list at the right of the import dialog, with a checkbox for each chat of the account.
-// Globals: CF_IMPORT_ROW_NOTES, CF_IMPORT_LIST_ARROW, cfImportListHtml, cfImportRowHtml, cfImportListPane
+// Globals: CF_IMPORT_ROW_NOTES, CF_IMPORT_LIST_ARROW, cfImportListHtml, cfImportSurfaceHtml,
+//          cfImportRowHtml, cfImportListPane
 // Depends on: content/cf-text.js (cfEscapeHtml), content/cf-migrate.js (the rows of cfPlanMigration), inject.css
 // Notes: docs/notes/content/cf-import-list.js.md
 
@@ -22,6 +23,7 @@ function cfImportListHtml() {
         <div class="cf-import-pane-tools">
           <button type="button" class="cf-import-all" data-check="1">Check all</button>
           <button type="button" class="cf-import-all" data-check="">Uncheck all</button>
+          <button type="button" class="cf-import-all" data-check="default" title="Check the new chats and set each switch to the chat's own kind">Default</button>
           <span class="cf-import-pane-count" role="status"></span>
         </div>
         <ul class="cf-import-list"></ul>
@@ -29,16 +31,24 @@ function cfImportListHtml() {
     </section>`;
 }
 
-function cfImportRowHtml(row) {
+// The row's switch between a chat and a Cowork task
+function cfImportSurfaceHtml(row) {
+  const option = (value, label) => `<button type="button" role="radio" data-surface="${value}" aria-checked="${row.surface === value}"${row.status === 'noExport' ? ' disabled' : ''}>${label}</button>`;
+  return `<span class="cf-import-surface" role="radiogroup" aria-label="Import ${cfEscapeHtml(row.title)} as" data-id="${cfEscapeHtml(row.id)}">${option('chat', 'Chat')}${option('cowork', 'Cowork')}</span>`;
+}
+
+// split: false on a page with one message box for chats and tasks, where the switch is left out
+function cfImportRowHtml(row, split) {
   const note = [row.folder, row.cowork ? 'Cowork' : '', CF_IMPORT_ROW_NOTES[row.status] || ''].filter(Boolean).join(', ');
   return `<li><label class="cf-import-row"><input type="checkbox" data-id="${cfEscapeHtml(row.id)}"${row.included ? ' checked' : ''}${row.status === 'noExport' ? ' disabled' : ''}>` +
-    `<span class="cf-import-row-text"><span class="cf-import-row-title">${cfEscapeHtml(row.title)}</span><span class="cf-import-row-note">${cfEscapeHtml(note)}</span></span></label></li>`;
+    `<span class="cf-import-row-text"><span class="cf-import-row-title">${cfEscapeHtml(row.title)}</span><span class="cf-import-row-note">${cfEscapeHtml(note)}</span></span></label>${split ? cfImportSurfaceHtml(row) : ''}</li>`;
 }
 
 // pane: the element of cfImportListHtml. onPick(ids, checked) is called for each click on a checkbox, Check all or
-// Uncheck all. Both buttons apply to the chats the search shows. Returns { show(rows), toggle() }: toggle opens or
+// Uncheck all, and onDefault(ids) for Default. The 3 buttons apply to the chats the search shows. onSurface(id, surface) is called for the row's switch,
+// drawn when split is true. Returns { show(rows), toggle() }: toggle opens or
 // closes the pane and returns true when it is open.
-function cfImportListPane(pane, onPick) {
+function cfImportListPane(pane, split, onPick, onSurface, onDefault) {
   const list = pane.querySelector('.cf-import-list');
   const find = pane.querySelector('.cf-import-find');
   const count = pane.querySelector('.cf-import-pane-count');
@@ -54,21 +64,30 @@ function cfImportListPane(pane, onPick) {
     const next = shown.map(row => `${row.id} ${row.status}`).join('\n');
     if (next !== drawn || !shown.length) {
       const top = list.scrollTop;
-      list.innerHTML = shown.length ? shown.map(cfImportRowHtml).join('') : '<li class="cf-import-none">No chats found</li>';
+      list.innerHTML = shown.length ? shown.map(row => cfImportRowHtml(row, split)).join('') : '<li class="cf-import-none">No chats found</li>';
       list.scrollTop = top;
       drawn = next;
     } else {
       list.querySelectorAll('input').forEach((box, i) => { box.checked = shown[i].included; });
+      list.querySelectorAll('.cf-import-surface').forEach((group, i) => group.querySelectorAll('button').forEach(btn => {
+        btn.setAttribute('aria-checked', String(btn.dataset.surface === shown[i].surface));
+      }));
     }
     count.textContent = `${rows.filter(row => row.included).length} of ${rows.length} checked`;
   };
   list.addEventListener('change', (e) => onPick([e.target.dataset.id], e.target.checked));
+  list.addEventListener('click', (e) => {
+    const btn = e.target.closest('.cf-import-surface button');
+    if (btn) onSurface(btn.parentElement.dataset.id, btn.dataset.surface);
+  });
   find.addEventListener('input', () => {
     list.scrollTop = 0;
     draw();
   });
   pane.querySelectorAll('.cf-import-all').forEach(btn => btn.addEventListener('click', () => {
-    onPick(shownRows().filter(row => row.status !== 'noExport').map(row => row.id), !!btn.dataset.check);
+    const ids = shownRows().filter(row => row.status !== 'noExport').map(row => row.id);
+    if (btn.dataset.check === 'default') onDefault(ids);
+    else onPick(ids, !!btn.dataset.check);
   }));
   return {
     show(newRows) {

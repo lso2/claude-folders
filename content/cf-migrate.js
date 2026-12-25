@@ -79,13 +79,14 @@ function cfMigrationCopies(accounts, context) {
   return cfMigrationRows(accounts).flatMap(({ chat }) => context.copies.get(chat.id) || []);
 }
 
-// Every chat of the accounts as a row, a chat listed twice once: { id, title, folder, cowork, at, status, included }.
+// Every chat of the accounts as a row, a chat listed twice once: { id, title, folder, cowork, surface, at, status, included }.
 // status: 'new', 'deleted' (imported before, and every copy here is in context.deleted), 'imported', 'here' (also in this
 // login's folders) or 'noExport'. New and deleted ones are included. picks maps a chat's id to the choice made in the
 // dialog's list, which goes before that. The included ones are in items, and the counts of the others say why they are
-// skipped. placed lists the chats imported before that are in a group of the other account. The request is added when
+// skipped. surface is where the chat is started, 'chat' or 'cowork': the kind it was in the other account, unless
+// surfaces has another one for its id. placed lists the chats imported before that are in a group of the other account. The request is added when
 // the run starts.
-function cfPlanMigration(accounts, context, picks) {
+function cfPlanMigration(accounts, context, picks, surfaces) {
   const { groups, keyOf } = cfMigrationGroups(accounts, context.groupModes);
   const plan = { rows: [], items: [], chats: 0, tasks: 0, deleted: 0, skipped: { new: 0, deleted: 0, imported: 0, here: 0, noExport: 0 }, groups, placed: [] };
   const seen = new Set();
@@ -105,17 +106,19 @@ function cfPlanMigration(accounts, context, picks) {
     const usual = status === 'new' || status === 'deleted';
     const included = !!filenames && (picks.has(chat.id) ? picks.get(chat.id) : usual);
     const cowork = isCoworkSessionId(chat.id);
+    const surface = surfaces.get(chat.id) || (cowork ? 'cowork' : 'chat');
     const title = chat.title || 'Untitled';
-    plan.rows.push({ id: String(chat.id), title, folder: folder.name || '', cowork, at: Date.parse(chat.updatedAt || chat.date || '') || 0,
+    plan.rows.push({ id: String(chat.id), title, folder: folder.name || '', cowork, surface, at: Date.parse(chat.updatedAt || chat.date || '') || 0,
       status: filenames ? status : 'noExport', included });
     if (!included) {
       plan.skipped[status]++;
       continue;
     }
     if (status === 'deleted') plan.deleted++;
-    plan[cowork ? 'tasks' : 'chats']++;
+    plan[surface === 'cowork' ? 'tasks' : 'chats']++;
     plan.items.push({
       ...(cowork ? { kind: 'cowork', sessionId: chat.id } : { kind: 'migrate', sourceId: chat.id }),
+      surface,
       replaces: copies.filter(c => context.deleted.has(c.id)).map(c => c.id),
       filenames, title, orgId: context.orgId, accountKey: account.key, migrated: true, group,
       folderId: cfMigrationFolderId(folder.category, folder.name), folderName: folder.name || 'Imported', category: folder.category || 'Imported'

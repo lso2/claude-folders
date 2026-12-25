@@ -5,7 +5,7 @@
 //          cfRunImport, cfSendImport, cfImportNoun, cfFinishImportRun
 // Depends on: lib/share-snapshots.js, lib/chat-markdown.js, lib/cowork-api.js, content/cf-composer.js,
 //             content/cf-import-registry.js, content/cf-import-deleted.js, content/cf-cowork-import.js, content/cf-migrate-source.js, content/cf-disk.js,
-//             content/cf-import-watch.js, content/cf-import-groups.js, content/cf-import-controls.js,
+//             content/cf-import-draft.js, content/cf-model-menu.js, content/cf-import-watch.js, content/cf-import-groups.js, content/cf-import-controls.js,
 //             content/cf-import-record.js (cfImportRunFinish), content/cf-notify.js, content/cf-panel.js (cfClosePanel)
 // Notes: docs/notes/content/cf-import.js.md
 
@@ -125,7 +125,9 @@ async function cfImportSharePage(btn, snapshotId) {
 }
 
 // options.parallel: the number of chats running at the same time, 1 without it. options.batchSize: the run pauses after
-// each batch of this many items. options.groups and options.placed: content/cf-import-groups.js.
+// each batch of this many items. options.model and options.effort:
+// content/cf-model-menu.js, empty for the ones selected in Claude. options.groups and options.placed:
+// content/cf-import-groups.js.
 async function cfStartImportRun(items, options) {
   if (cfImportLive) {
     cfRevealImportBar();
@@ -143,6 +145,9 @@ async function cfStartImportRun(items, options) {
     parallel: chosen.parallel || 1,
     batchSize: chosen.batchSize || 0,
     batchHeld: 0,
+    model: chosen.model || '',
+    effort: chosen.effort || '',
+    unset: '',
     groups: chosen.groups || [],
     placed: chosen.placed || [],
     groupIds: null,
@@ -227,17 +232,34 @@ async function cfSendImport(live) {
     const surfaceName = source.surface === 'cowork' ? 'Cowork' : 'Chat';
     let composer = await cfComposerReady(30000);
     if (!composer) throw new Error('the message composer did not appear within 30 seconds');
-    if (!cfSelectSurface(source.surface)) throw new Error(`the ${surfaceName} option was not found in the composer`);
-    composer = await cfComposerReady(10000);
-    if (!composer) throw new Error(`the message composer disappeared after choosing ${surfaceName}`);
-    if (!await cfAttachFile(composer.file, source.filename, source.attachMarkdown, source.attachFiles)) throw new Error('no attachment thumbnail appeared within 20 seconds');
+    if (!await cfSelectSurface(source.surface)) throw new Error(`the ${surfaceName} option was not found in the composer`);
+    composer = await cfComposerReady(15000, source.surface);
+    if (!composer) throw new Error(`the ${surfaceName} message composer did not appear within 15 seconds of choosing ${surfaceName}`);
+    const draft = await cfImportDraftKind(composer);
+    if (draft === 'other') {
+      cfPauseImport('draft');
+      return;
+    }
+    if (draft === 'import' && !await cfClearImportDraft(composer)) throw new Error('the unsent message of an earlier import was still in the message box after 10 seconds');
+    const unset = await cfChooseModel(queue.model, queue.effort);
+    if (unset) {
+      queue.unset = unset;
+      await cfSaveImportQueue(queue);
+      cfPauseImport('model');
+      return;
+    }
+    composer = await cfComposerReady(10000, source.surface);
+    if (!composer) throw new Error(`the ${surfaceName} message composer disappeared after choosing the model`);
+    await cfRememberImportDraft(source.prompt);
+    if (!await cfAttachFile(composer, source.filename, source.attachMarkdown, source.attachFiles)) throw new Error('no attachment thumbnail appeared within 20 seconds');
     if (!cfInsertPrompt(composer.input, source.prompt)) throw new Error("the composer's insertText command returned false");
 
     queue.stage = 'sending';
     await cfSaveImportQueue(queue);
     // The send button stays disabled while the attachments upload, and a chat's saved files take longer
     const sendWaitMs = source.attachFiles && source.attachFiles.length ? 180000 : 60000;
-    if (!await cfSendWhenReady(sendWaitMs, composer.input, source.prompt)) throw new Error(`for ${sendWaitMs / 1000} seconds, the send button was missing or disabled, or the message box did not show the request`);
+    const missing = await cfSendWhenReady(sendWaitMs, source.prompt);
+    if (missing) throw new Error(`not sent within ${sendWaitMs / 1000} seconds: ${missing}`);
     const chatId = await cfWaitForNewConversation(60000);
     if (!chatId) throw new Error('the page address did not change to a new chat or Cowork task within 60 seconds of sending');
 
@@ -294,10 +316,10 @@ async function cfFinishImportRun(queue) {
   const unread = done.reduce((n, r) => n + (r.filesUnread || 0), 0);
   if (unread) message += ` ${unread} of the chats' saved ${unread === 1 ? 'file' : 'files'} couldn't be attached.`;
   const waiting = done.filter(r => r.unanswered).length;
-  if (waiting) message += ` ${waiting} had no finished reply after ${CF_REPLY_WAIT_MS / 60000} minutes.`;
+  if (waiting) message += ` ${waiting} ${waiting === 1 ? 'was' : 'were'} still being answered after ${CF_REPLY_WAIT_MS / 60000} minutes.`;
   const ungrouped = done.filter(r => r.ungrouped).length;
   if (queue.groupsFailed) message += ' The groups couldn\'t be recreated this time. Starting the import again tries them again.';
   else if (ungrouped) message += ` ${ungrouped} couldn't be placed in ${ungrouped === 1 ? 'its group' : 'their groups'} this time. Starting the import again tries again.`;
-  cfImportRunFinish([message], stopped ? 'Stopped in the claude.ai tab.' : null);
+  cfImportRunFinish([message], stopped ? 'Stopped in the claude.ai tab.' : null, failed.map(r => `${r.title}: ${r.error}`));
   cfNotifyAction('import', message, [], failed.length > 0 || queue.groupsFailed || ungrouped > 0);
 }

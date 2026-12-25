@@ -10,7 +10,8 @@
 // The flags are in the run tab's sessionStorage and apply on each page the run loads.
 // Stop starts no further chat, and the run ends once the started ones are finished.
 const CF_IMPORT_STOP_KEY = 'cf-import-stop';
-// 'request' after Pause, 'batch' at the end of a batch. No chat is started until Resume.
+// 'request' after Pause, 'batch' at the end of a batch, 'draft' when the message box has the person's own unsent
+// message, 'model' when the chosen model or effort could not be set. No chat is started until Resume.
 const CF_IMPORT_PAUSE_KEY = 'cf-import-pause';
 const CF_IMPORT_HIDE_KEY = 'cf-import-hide';
 
@@ -26,10 +27,10 @@ function cfClearImportFlags() {
   [CF_IMPORT_STOP_KEY, CF_IMPORT_PAUSE_KEY, CF_IMPORT_HIDE_KEY].forEach(key => sessionStorage.removeItem(key));
 }
 
-// The end of a batch shows a hidden bar again, for its Resume
+// A pause the person did not click shows a hidden bar again, for its Resume
 function cfPauseImport(reason) {
   sessionStorage.setItem(CF_IMPORT_PAUSE_KEY, reason);
-  if (reason === 'batch') sessionStorage.removeItem(CF_IMPORT_HIDE_KEY);
+  if (reason !== 'request') sessionStorage.removeItem(CF_IMPORT_HIDE_KEY);
   console.log('[IMPORT] Paused:', reason);
   cfShowImportBar();
 }
@@ -68,6 +69,8 @@ function cfImportBarText(live) {
   const sending = live.sending ? `, sending ${queue.index + 1}` : '';
   if (cfImportStopRequested()) return `Stopping${sending}${running ? `, waiting for ${replies}` : ''}`;
   const pause = cfImportPauseReason();
+  if (pause === 'draft') return `Paused: send or clear your draft message${running ? `, ${replies} running` : ''}`;
+  if (pause === 'model') return `Paused: ${queue.unset} couldn't be selected in Claude`;
   if (pause) {
     const batch = pause === 'batch' ? ` batch ${queue.index / queue.batchSize} of ${Math.ceil(total / queue.batchSize)},` : '';
     return `Paused after${batch} ${queue.index} of ${total}${sending}${running ? `, ${replies} running` : ''}`;

@@ -43,7 +43,7 @@ async function cfMigrateImportSource(item) {
   const parts = item.withFiles ? await cfImportFiles(filename) : null;
   return {
     sourceId: item.sourceId,
-    surface: 'chat',
+    surface: item.surface,
     filename,
     attachMarkdown: content,
     attachFiles: parts ? parts.files : [],

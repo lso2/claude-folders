@@ -1,10 +1,11 @@
 // content/cf-import-dialog.js
 // The dialog that starts an import from another account.
 // Globals: CF_IMPORT_BATCH_DEFAULT, CF_IMPORT_BATCH_MAX, CF_IMPORT_PARALLEL_DEFAULT, CF_IMPORT_PARALLEL_MAX,
-//          cfImportDialogChoices, cfImportPlanHtml, cfImportNumber, cfImportOptionsHtml, cfOpenImportDialog
+//          cfImportDialogChoices, cfImportPlanHtml, cfImportNumber, cfImportChoiceHtml, cfImportOptionsHtml, cfOpenImportDialog
 // Depends on: content/cf-migrate.js, content/cf-migrate-source.js (cfMigrationStyle, CF_IMPORT_REQUESTS), content/cf-import.js
 //             (cfStartImportRun), content/cf-import-groups.js, content/cf-import-controls.js, content/cf-import-deleted.js,
-//             content/cf-import-list.js,
+//             content/cf-import-list.js, content/cf-model-menu.js (cfModelList),
+//             content/cf-composer.js (cfComposerParts, cfSurfaceGroup),
 //             content/cf-account-view.js, content/cf-disk.js (cfCheckWriteAccess), content/cf-text.js,
 //             lib/storage-keys.js (MIGRATION_REQUEST_KEY)
 // Notes: docs/notes/content/cf-import-dialog.js.md
@@ -51,8 +52,14 @@ function cfImportNumber(field) {
   return value;
 }
 
-// The request with its text, the files, groups and import again boxes, the number of chats at the same time and the batch pause
-function cfImportOptionsHtml(style) {
+// One dropdown of the model row. names: the choices read from Claude's model menu.
+function cfImportChoiceHtml(cls, label, names) {
+  const options = names.map(name => `<option value="${cfEscapeHtml(name)}">${cfEscapeHtml(name)}</option>`).join('');
+  return `<label class="cf-import-choice"><span class="cf-import-label">${label}</span><select class="cf-import-select cf-select ${cls}"><option value="">As selected in Claude</option>${options}</select></label>`;
+}
+
+// list: { models, efforts } (content/cf-model-menu.js). The request with its text, the files, groups and import again boxes, the number of chats at the same time and the batch pause
+function cfImportOptionsHtml(style, list) {
   return `
       <fieldset class="cf-import-request">
         <legend class="cf-import-label">Request sent with each chat</legend>
@@ -61,6 +68,7 @@ function cfImportOptionsHtml(style) {
         <textarea class="cf-import-text" rows="6" aria-label="Text of the request" aria-describedby="cf-import-text-note"></textarea>
         <div class="cf-import-note cf-import-text-note" id="cf-import-text-note">{title} is the chat's title. {files} is a sentence about its attached files.</div>
       </fieldset>
+      ${list.models.length ? `<div class="cf-import-choices">${cfImportChoiceHtml('cf-import-model', 'Model', list.models)}${cfImportChoiceHtml('cf-import-effort', 'Effort', list.efforts)}</div>` : ''}
       <label class="cf-import-option"><input type="checkbox" class="cf-import-files-on"> Attach each chat's saved images and files</label>
       <label class="cf-import-option cf-import-groups" hidden><input type="checkbox" class="cf-import-groups-on" checked> <span></span></label>
       <label class="cf-import-option cf-import-again" hidden><input type="checkbox" class="cf-import-again-on"> <span></span></label>
@@ -92,6 +100,11 @@ async function cfOpenImportDialog(preselectKey) {
   const choices = cfImportDialogChoices();
   const selected = choices.find(c => c.value === preselectKey) || choices.find(c => c.value !== 'all') || null;
   const style = await cfMigrationStyle();
+  const list = choices.length ? await cfModelList() : null;
+  // The model menu was read in the meantime, and a second click could have opened the dialog
+  if (document.querySelector('.cf-import-overlay')) return;
+  // Without a message box on this page, the switch is offered
+  const split = !cfComposerParts() || !!cfSurfaceGroup();
   const options = choices.map(c => `<option value="${cfEscapeHtml(c.value)}"${c === selected ? ' selected' : ''}>${cfEscapeHtml(c.label)}</option>`).join('');
   const overlay = document.createElement('div');
   overlay.className = 'cf-confirm-overlay cf-import-overlay';
@@ -104,7 +117,7 @@ async function cfOpenImportDialog(preselectKey) {
       <select id="cf-import-from" class="cf-import-select cf-select">${options}</select>
       <div class="cf-import-into">Into ${cfEscapeHtml(cfAccountLabel(cfOwnAccount()))} (signed in here)</div>
       <div class="cf-import-plan" aria-live="polite">Reading the data folder...</div>
-      ${cfImportOptionsHtml(style)}` : `
+      ${cfImportOptionsHtml(style, list)}` : `
       <div class="cf-import-plan">No other account has chats in the data folder. Syncing while signed in to another account writes its chats there.</div>`}
       <div class="cf-confirm-actions">
         <button class="cf-confirm-cancel">${choices.length ? 'Cancel' : 'Close'}</button>
@@ -130,7 +143,7 @@ async function cfOpenImportDialog(preselectKey) {
   document.body.appendChild(overlay);
   if (!choices.length) return;
 
-  const from = overlay.querySelector('.cf-import-select');
+  const from = overlay.querySelector('#cf-import-from');
   const planEl = overlay.querySelector('.cf-import-plan');
   const start = overlay.querySelector('.cf-import-start');
   const batchOn = overlay.querySelector('.cf-import-batch-on');
@@ -171,6 +184,8 @@ async function cfOpenImportDialog(preselectKey) {
   let checking = null;
   // The checkboxes changed in the chat list: { chat id: checked }
   const picks = new Map();
+  // The switches changed there: { chat id: 'chat' or 'cowork' }
+  const surfaces = new Map();
   let open = false;
   // With nothing to import, the button recreates the groups. A request with no text cannot be sent.
   const showStart = () => {
@@ -183,14 +198,20 @@ async function cfOpenImportDialog(preselectKey) {
     ids.forEach(id => picks.set(id, on));
     replan();
   };
-  const list = cfImportListPane(overlay.querySelector('.cf-import-pane'), pick);
+  const chatList = cfImportListPane(overlay.querySelector('.cf-import-pane'), split, pick, (id, surface) => {
+    surfaces.set(id, surface);
+    replan();
+  }, (ids) => {
+    ids.forEach(id => { picks.delete(id); surfaces.delete(id); });
+    replan();
+  });
   const replan = () => {
     const choice = choices.find(c => c.value === from.value);
-    plan = cfPlanMigration(choice.accounts, context, picks);
+    plan = cfPlanMigration(choice.accounts, context, picks, surfaces);
     const onCount = planEl.contains(document.activeElement);
     planEl.innerHTML = cfImportPlanHtml(plan, choice.accounts, open, checking === choice.value);
     if (onCount) planEl.querySelector('.cf-import-count').focus();
-    list.show(plan.rows);
+    chatList.show(plan.rows);
     const before = plan.rows.filter(row => row.status === 'imported');
     const again = before.filter(row => row.included).length;
     againRow.hidden = !before.length;
@@ -226,7 +247,7 @@ async function cfOpenImportDialog(preselectKey) {
   againOn.addEventListener('change', () => pick(plan.rows.filter(row => row.status === 'imported').map(row => row.id), againOn.checked));
   planEl.addEventListener('click', (e) => {
     if (!e.target.closest('.cf-import-count')) return;
-    open = list.toggle();
+    open = chatList.toggle();
     overlay.querySelector('.cf-import-box').classList.toggle('cf-import-wide', open);
     replan();
   });
@@ -247,6 +268,9 @@ async function cfOpenImportDialog(preselectKey) {
     const chosen = chosenStyle();
     const batch = batchOn.checked ? cfImportNumber(batchSize) : 0;
     const atOnce = cfImportNumber(parallel);
+    const picked = cls => (overlay.querySelector(cls) || { value: '' }).value;
+    const model = picked('.cf-import-model');
+    const effort = picked('.cf-import-effort');
     const groups = groupsOn.checked ? plan.groups : [];
     const items = plan.items.map(item => ({ ...item, request: text.value, withFiles: filesOn.checked }));
     close();
@@ -256,7 +280,7 @@ async function cfOpenImportDialog(preselectKey) {
     }
     // The choice is also the setting under Import from another account in Settings
     await chrome.storage.local.set({ [MIGRATION_REQUEST_KEY]: chosen });
-    console.log('[IMPORT] From', from.options[from.selectedIndex].text + ':', items.length, 'queued with the', chosen, 'request,', atOnce, 'at the same time,', batch ? `pausing after each batch of ${batch}` : 'running to the end');
-    await cfStartImportRun(items, { batchSize: batch, parallel: atOnce, groups, placed: plan.placed });
+    console.log('[IMPORT] From', from.options[from.selectedIndex].text + ':', items.length, 'queued with the', chosen, 'request,', model || 'the selected model,', effort || 'the selected effort,', atOnce, 'at the same time,', batch ? `pausing after each batch of ${batch}` : 'running to the end');
+    await cfStartImportRun(items, { batchSize: batch, parallel: atOnce, model, effort, groups, placed: plan.placed });
   });
 }

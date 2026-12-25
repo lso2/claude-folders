@@ -11,7 +11,7 @@ function planner() {
   const c = load(['lib/chat-markdown.js', 'content/cf-import-groups.js', 'content/cf-migrate.js'], { folders: [], cfHash: () => 'folder' });
   const accounts = [{ key: 'other', folders: [{ name: 'Test', category: 'Work', chats: [{ id: A, title: 'A' }] }] }];
   const context = { byPrefix: new Map([['12345678', ['12345678_A.md']]]), own: new Set([COPY]), copies: new Map([[A, [{ id: COPY, orgId: 'org' }]]]), deleted: new Set(), orgId: 'org', groupModes: {} };
-  return { plan: (...picks) => c.cfPlanMigration(accounts, context, new Map(picks)), context };
+  return { plan: (...picks) => c.cfPlanMigration(accounts, context, new Map(picks), new Map()), context };
 }
 test('a chat imported before is skipped, unless it is checked', () => {
   const { plan } = planner();
@@ -36,6 +36,27 @@ test('an unchecked chat is skipped, and one without an export cannot be checked'
   context.byPrefix.clear();
   assert.equal(plan([A, true]).items.length, 0);
   assert.equal(plan([A, true]).rows[0].status, 'noExport');
+});
+test('a chat is started as its own kind unless the switch says otherwise', () => {
+  const c = load(['lib/chat-markdown.js', 'content/cf-import-groups.js', 'content/cf-migrate.js'], { folders: [], cfHash: () => 'folder' });
+  const accounts = [{ key: 'other', folders: [{ name: 'Test', category: 'Work', chats: [{ id: A, title: 'A' }, { id: 'cse_b', title: 'B' }] }] }];
+  const context = { byPrefix: new Map([['12345678', ['a.md']], ['cse_b', ['b.md']]]), own: new Set(), copies: new Map(), deleted: new Set(), orgId: 'org', groupModes: {} };
+  const plan = surfaces => c.cfPlanMigration(accounts, context, new Map(), new Map(surfaces));
+  assert.deepEqual([...plan([]).items.map(i => i.surface)], ['chat', 'cowork']);
+  const changed = plan([[A, 'cowork']]);
+  assert.deepEqual([...changed.items.map(i => i.surface)], ['cowork', 'cowork']);
+  assert.equal(changed.tasks, 2);
+  assert.equal(changed.items[0].sourceId, A);
+});
+test('Claude\'s turn has ended only at a result after its reply', async () => {
+  const ended = async types => {
+    const c = load(['lib/cowork-api.js'], { AbortSignal, fetch: async () => ({ ok: true, text: async () => JSON.stringify({ data: types.map((event_type, i) => ({ event_type, sequence_num: i + 1 })).reverse() }) }) });
+    return c.coworkTurnFinished('cse_a', 'org');
+  };
+  assert.equal(await ended(['result', 'user']), false);
+  assert.equal(await ended(['user', 'result']), false);
+  assert.equal(await ended(['result', 'user', 'assistant', 'user', 'assistant']), false);
+  assert.equal(await ended(['user', 'assistant', 'result', 'control_request']), true);
 });
 test('only a 404 counts as deleted, and an incomplete chat list finds none', async () => {
   const status = { a: 404, b: 200, c: 500 };

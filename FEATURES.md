@@ -175,15 +175,17 @@ Claude sorts your chat titles into categories and folders. The request is automa
 - Choose the same data folder in both accounts. Syncing the first account exports its chats to `chats/`
 - In the second account, click **Import from another account** under the account dropdown in the Folders panel, or beside the account dropdown in the organizer. Clicking the organizer's button opens the dialog in a new claude.ai tab, and the import is run in that tab
 - The dialog has the account to import from (**All other accounts** is the first choice with 2 or more), the account to import into, and the number of chats and Cowork tasks to import, with the ones skipped as imported before or with no export
-- Clicking the **To import** line opens a list of the account's chats at the right, with a search field, **Check all** and **Uncheck all**. New chats are checked, and chats already imported are unchecked. Checking a chat imports it, again if it was imported before, and unchecking it skips it
+- Clicking the **To import** line opens a list of the account's chats at the right, with a search field, **Check all**, **Uncheck all** and **Default**. New chats are checked, and chats already imported are unchecked. Checking a chat imports it, again if it was imported before, and unchecking it skips it
+- Each row has a **Chat** and **Cowork** switch, set to the chat's own kind. Changing it starts the chat as the other kind
 - **Request sent with each chat**: **Short** (Claude replies with one line), chosen until it is changed, or **Reconstruct** (Claude replies with a summary of the chat). The choice is saved to the settings page
 - The text of the chosen request is in a box under it and can be edited before importing. `{title}` is the chat's title, and `{files}` is a sentence about its attached files
 - **Attach each chat's saved images and files** is checked for **Reconstruct** and unchecked for **Short**. Images are attached first, then artifacts and other files, up to 19 files, with any more in one zip. Each attached file is named after its path in the chat's files folder, such as `uploads-image.png`
 - **Recreate groups** makes the other account's sidebar groups in this account and places its imported chats in them, including chats imported earlier. A group with the same name is used as it is, and a chat already in a group stays there
+- **Model** and **Effort** list the choices of Claude's own model menu, for every chat of the import. **As selected in Claude** uses the ones selected there
 - **Chats running at the same time** is 3 by default, from 1 to 25. The next chat is started while the replies of the earlier ones are running
 - **Pause after each batch of 25 chats** is unchecked, and the import is run to the end with no pause. Checking it pauses the import after each batch, with the batch size from 1 to 500
 - Clicking **Import N** starts the import. Each chat is started as a new chat with its export attached, and each Cowork session as a Cowork task
-- The progress bar is at the top of the page. Clicking **Pause** starts no further chat until **Resume** is clicked, and clicking **Stop** ends the import once the started chats are finished
+- The progress bar is at the top of the page. Clicking **Pause** starts no further chat until **Resume** is clicked, and clicking **Stop** ends the import once the started chats are finished. The import also pauses when the message box has your own unsent message, or when the chosen model can't be selected
 - Clicking **×** hides the bar while the import keeps running. **Import from another account** in the Folders panel shows it again
 - The popup and the organizer show the import's progress and result
 - Each import is filed in this account's folder with the same name and category, or in a new folder of that name

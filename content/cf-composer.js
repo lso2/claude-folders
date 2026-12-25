@@ -1,7 +1,7 @@
 // content/cf-composer.js
 // Drives Claude's message composer on /new for an import run and the organize request.
-// Globals: CF_COMPOSER, cfSleep, cfWaitFor, cfComposerReady, cfSelectSurface, cfSurfaceChecked, cfAttachFile,
-//          cfInsertPrompt, cfSendWhenReady, cfWaitForNewConversation, cfWaitForReplyDone
+// Globals: CF_COMPOSER, cfSleep, cfWaitFor, cfIsShown, cfComposerParts, cfComposerReady, cfSurfaceGroup, cfSelectSurface,
+//          cfSurfaceChecked, cfAttachFile, cfInsertPrompt, cfSendWhenReady, cfWaitForNewConversation, cfWaitForReplyDone
 // Depends on: content/cf-text.js (cfStripGlyphs)
 // Notes: docs/notes/content/cf-composer.js.md
 
@@ -31,21 +31,42 @@ async function cfWaitFor(check, timeoutMs, intervalMs) {
   return null;
 }
 
-// Ready means the input and the file input are on the page. The send button is
-// waited for later, in cfSendWhenReady.
-async function cfComposerReady(timeoutMs) {
+function cfIsShown(el) {
+  return !!el && el.checkVisibility({ visibilityProperty: true }) && !el.closest('[inert], [aria-hidden="true"]');
+}
+
+// { input, file, scope } of the message box on view, or null. The page holds one box for Chat and one for Cowork, each
+// in its own main element, and the one of the surface not selected is hidden.
+function cfComposerParts() {
+  const input = Array.from(document.querySelectorAll(CF_COMPOSER.input)).find(cfIsShown);
+  if (!input) return null;
+  const scope = input.closest('main') || document.body;
+  const file = scope.querySelector(CF_COMPOSER.file);
+  return file ? { input, file, scope } : null;
+}
+
+// Ready means the same message box is on view for 2 checks in a row, with its file input and, when surface is given,
+// with that surface checked. The send button is waited for later, in cfSendWhenReady.
+async function cfComposerReady(timeoutMs, surface) {
+  let last = null;
   return cfWaitFor(() => {
-    const input = document.querySelector(CF_COMPOSER.input);
-    const file = document.querySelector(CF_COMPOSER.file);
-    return input && file ? { input, file } : null;
+    const parts = cfComposerParts();
+    const right = parts && (!surface || cfSurfaceChecked(surface));
+    const same = right && parts.input === last;
+    last = right ? parts.input : null;
+    return same ? parts : null;
   }, timeoutMs, 300);
 }
 
-// The composer's Surface group has Chat and Cowork. A page without the group
-// counts as the Chat surface.
-function cfSelectSurface(label) {
-  const group = document.querySelector(CF_COMPOSER.surface);
-  if (!group) return label === 'chat';
+function cfSurfaceGroup() {
+  return Array.from(document.querySelectorAll(CF_COMPOSER.surface)).find(cfIsShown) || null;
+}
+
+// label: 'chat' or 'cowork'. A page without the Surface group has one message box for both, and either label is right
+// there. The group can be drawn after the box, so it is waited for.
+async function cfSelectSurface(label) {
+  const group = await cfWaitFor(cfSurfaceGroup, 3000, 200);
+  if (!group) return true;
   const radio = Array.from(group.querySelectorAll('[role="radio"]'))
     .find(el => cfStripGlyphs(el.textContent).toLowerCase() === label);
   if (!radio) return false;
@@ -55,22 +76,23 @@ function cfSelectSurface(label) {
 
 // True once the Surface group shows the label as checked, or when the page has no Surface group
 function cfSurfaceChecked(label) {
-  const group = document.querySelector(CF_COMPOSER.surface);
-  if (!group) return label === 'chat';
+  const group = cfSurfaceGroup();
+  if (!group) return true;
   return Array.from(group.querySelectorAll('[role="radio"]'))
     .some(el => cfStripGlyphs(el.textContent).toLowerCase() === label && el.getAttribute('aria-checked') === 'true');
 }
 
 // Sets the transcript, and the extra files of an import (content/cf-import-files.js), on Claude's own upload input
 // in one change; the page's change handler attaches them. The send button waits for their uploads (cfSendWhenReady).
-async function cfAttachFile(fileInput, filename, text, extraFiles) {
-  const before = document.querySelectorAll(CF_COMPOSER.thumbnail).length;
+async function cfAttachFile(parts, filename, text, extraFiles) {
+  const count = () => parts.scope.querySelectorAll(CF_COMPOSER.thumbnail).length;
+  const before = count();
   const transfer = new DataTransfer();
   transfer.items.add(new File([text], filename, { type: 'text/markdown' }));
   (extraFiles || []).forEach(file => transfer.items.add(file));
-  fileInput.files = transfer.files;
-  fileInput.dispatchEvent(new Event('change', { bubbles: true }));
-  const attached = await cfWaitFor(() => document.querySelectorAll(CF_COMPOSER.thumbnail).length > before, 20000, 250);
+  parts.file.files = transfer.files;
+  parts.file.dispatchEvent(new Event('change', { bubbles: true }));
+  const attached = await cfWaitFor(() => count() > before, 20000, 250);
   return !!attached;
 }
 
@@ -82,19 +104,29 @@ function cfInsertPrompt(input, text) {
   return document.execCommand('insertText', false, text);
 }
 
-// Sends once the send button is enabled and the message box shows the typed request. The button is
+// Sends once the send button of the box on view is enabled and the box shows the typed request. The button is
 // disabled while an attachment uploads; with an attachment it is enabled before the editor has drawn
 // the request, and a click then sent the attachment alone (harness, 2026-11-01).
-async function cfSendWhenReady(timeoutMs, input, text) {
+// Returns null once sent, or what was missing at the last check.
+async function cfSendWhenReady(timeoutMs, text) {
   const start = cfStripGlyphs(text || '').slice(0, 40);
+  let missing = 'no message box was on view';
   const send = await cfWaitFor(() => {
-    const btn = document.querySelector(CF_COMPOSER.send);
-    const shown = !start || cfStripGlyphs(input.innerText).startsWith(start);
-    return btn && !btn.disabled && shown ? btn : null;
+    const parts = cfComposerParts();
+    if (!parts) {
+      missing = 'no message box was on view';
+      return null;
+    }
+    const btn = parts.scope.querySelector(CF_COMPOSER.send);
+    if (start && !cfStripGlyphs(parts.input.innerText).startsWith(start)) missing = 'the message box did not show the request';
+    else if (!btn) missing = 'the send button was not on the page';
+    else if (btn.disabled) missing = 'the send button was disabled';
+    else return btn;
+    return null;
   }, timeoutMs, 300);
-  if (!send) return false;
+  if (!send) return missing;
   send.click();
-  return true;
+  return null;
 }
 
 // The page address is /chat/<uuid> once a chat exists and /cowork/<id> once a Cowork task does
