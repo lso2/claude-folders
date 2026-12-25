@@ -101,7 +101,7 @@ function contentSearchRows(parts, matched) {
   const seen = new Set();
   contentSearchFolders().forEach(folder => (folder.chats || []).forEach(chat => {
     if (seen.has(chat.id)) return;
-    const files = contentIndexFiles.get(exportIdPrefix(chat.id).toLowerCase()) || [];
+    const files = chatExportFiles(chat.id);
     const matchFiles = matched ? files.filter(name => matched.has(name)) : [];
     const byTitle = cfSearchTextHas(chat.title || '', parts);
     if (!byTitle && !matchFiles.length) return;

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Claude Folders",
-  "version": "1.9.0",
+  "version": "1.9.1",
   "description": "Organize your Claude conversations into folders",
   "permissions": [
     "storage",
@@ -101,6 +101,7 @@
         "content/cf-shell-address.js",
         "content/cf-shell-replay.js",
         "content/cf-import-registry.js",
+        "content/cf-import-deleted.js",
         "content/cf-import.js",
         "content/cf-import-record.js",
         "content/cf-import-controls.js",
@@ -111,6 +112,7 @@
         "content/cf-cowork-import.js",
         "content/cf-migrate-source.js",
         "content/cf-migrate.js",
+        "content/cf-import-list.js",
         "content/cf-import-dialog.js",
         "content/cf-migrate-button.js",
         "content/cf-project-import.js",

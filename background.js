@@ -78,7 +78,8 @@ chrome.storage.onChanged.addListener(async (changes, area) => {
 });
 
 // An imported chat is filed under a folder named for the project it was shared in
-async function fileImportedChat(chat, folderId, folderName, category) {
+// replaces: the ids of earlier imports of the same chat, deleted in Claude since. Their folder entries are removed.
+async function fileImportedChat(chat, folderId, folderName, category, replaces) {
   if (!cachedData) await loadCachedData();
   if (!Array.isArray(cachedData.categories)) cachedData.categories = [];
   if (!cachedData.categories.includes(category)) cachedData.categories.push(category);
@@ -87,7 +88,7 @@ async function fileImportedChat(chat, folderId, folderName, category) {
     folder = { id: folderId, category, name: folderName, chats: [] };
     cachedData.folders.push(folder);
   }
-  cachedData.folders.forEach(f => { f.chats = (f.chats || []).filter(c => c.id !== chat.id); });
+  cachedData.folders.forEach(f => { f.chats = (f.chats || []).filter(c => c.id !== chat.id && !replaces.includes(c.id)); });
   folder.chats.push(chat);
   cfTagChats(cachedData, currentAccountKey);
   await persist();
@@ -476,7 +477,7 @@ async function handleMessage(message, sender, sendResponse) {
         break;
 
       case 'fileImportedChat':
-        sendResponse(await fileImportedChat(message.chat, message.folderId, message.folderName, message.category || 'Shared'));
+        sendResponse(await fileImportedChat(message.chat, message.folderId, message.folderName, message.category || 'Shared', message.replaces || []));
         break;
 
       case 'exportChatById':
@@ -519,6 +520,10 @@ async function handleMessage(message, sender, sendResponse) {
 
       case 'findExport':
         sendResponse(await askFolderWorker({ action: 'folderFindExport', chatId: message.chatId, filename: message.filename || null }, { success: false }));
+        break;
+
+      case 'freeExportName':
+        sendResponse(await askFolderWorker({ action: 'folderFreeExportName', chatId: message.chatId, filename: message.filename }, { success: false }));
         break;
 
       case 'helperStatus':

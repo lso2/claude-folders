@@ -1,7 +1,7 @@
 // content/cf-migrate-source.js
 // Builds the attachments, request and target folder of each chat imported from another account.
 // Globals: CF_IMPORT_REQUESTS, cfMigrationStyle, cfImportRequestText, cfMigrateImportSource
-// Depends on: lib/storage-keys.js (MIGRATION_REQUEST_KEY), content/cf-cowork-import.js (cfReadExportFile),
+// Depends on: lib/storage-keys.js (MIGRATION_REQUEST_KEY), content/cf-cowork-import.js (cfReadOwnExport),
 //             content/cf-import-files.js (cfImportFiles, cfImportFilesSentence)
 // Notes: docs/notes/content/cf-migrate-source.js.md
 
@@ -28,8 +28,8 @@ async function cfMigrationStyle() {
 
 // item.request is the text of the dialog's box. parts: the attached files (content/cf-import-files.js), or null.
 // A chat without attached files has nothing at {files}.
-function cfImportRequestText(item, parts) {
-  const files = cfImportFilesSentence(parts, item.filename);
+function cfImportRequestText(item, parts, filename) {
+  const files = cfImportFilesSentence(parts, filename);
   return item.request
     .replace(/ ?\{files\}/g, match => (files ? match.replace('{files}', () => files) : ''))
     .replace(/\{title\}/g, () => item.title)
@@ -39,16 +39,17 @@ function cfImportRequestText(item, parts) {
 // The export file is attached as it is on disk, with the chat's saved files when item.withFiles is true, and the
 // new chat is filed in the folder planned for it (content/cf-migrate.js cfMigrationFolderId)
 async function cfMigrateImportSource(item) {
-  const parts = item.withFiles ? await cfImportFiles(item.filename) : null;
+  const { filename, content } = await cfReadOwnExport(item.filenames, item.sourceId);
+  const parts = item.withFiles ? await cfImportFiles(filename) : null;
   return {
     sourceId: item.sourceId,
     surface: 'chat',
-    filename: item.filename,
-    attachMarkdown: await cfReadExportFile(item.filename),
+    filename,
+    attachMarkdown: content,
     attachFiles: parts ? parts.files : [],
     filesUnread: parts ? parts.unread : 0,
-    prompt: cfImportRequestText(item, parts),
-    importedFrom: { chatId: item.sourceId, accountKey: item.accountKey, filename: item.filename },
+    prompt: cfImportRequestText(item, parts, filename),
+    importedFrom: { chatId: item.sourceId, accountKey: item.accountKey, filename },
     folderId: item.folderId,
     folderName: item.folderName,
     category: item.category

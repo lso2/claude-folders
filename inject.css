@@ -1137,7 +1137,174 @@ body:has(#claude-folders-sync-notification) .cf-folder-pane-list {
   color: #d6d4cb;
 }
 
+.cf-import-box.cf-import-wide {
+  display: grid;
+  grid-template-columns: minmax(0, 430px) minmax(0, 1fr);
+  gap: 24px;
+  width: min(900px, calc(100vw - 32px));
+}
+
+/* The list has the height of the options beside it and scrolls inside */
+.cf-import-box .cf-import-pane {
+  position: relative;
+  min-height: 320px;
+}
+
+.cf-import-box .cf-import-pane[hidden] {
+  display: none;
+}
+
+.cf-import-pane-in {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+@media (max-width: 760px) {
+  .cf-import-box.cf-import-wide {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.cf-import-box .cf-import-find {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border: 1px solid #4d4d4a;
+  border-radius: 6px;
+  background: #1f1e1d;
+  color: #e8e6e3;
+  font-size: 13px;
+  font-family: inherit;
+}
+
+.cf-import-pane-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cf-import-box .cf-import-all {
+  padding: 5px 10px;
+  border: none;
+  border-radius: 6px;
+  background: #535353;
+  color: #ffffff;
+  font-size: 12px;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.cf-import-box .cf-import-all:hover {
+  background: #626262;
+}
+
+.cf-import-pane-count {
+  margin-left: auto;
+  font-size: 12px;
+  color: #c2c0b5;
+  font-variant-numeric: tabular-nums;
+}
+
+.cf-import-box .cf-import-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0;
+  padding: 6px;
+  overflow-y: auto;
+  list-style: none;
+  border-radius: 8px;
+  background: #1f1e1d;
+}
+
+.cf-import-list li {
+  margin: 0;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 46px;
+}
+
+.cf-import-box .cf-import-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0;
+  padding: 6px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.cf-import-box .cf-import-row:hover {
+  background: #2f2e2c;
+}
+
+.cf-import-box .cf-import-row:has(input:disabled) {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.cf-import-box .cf-import-row input {
+  appearance: auto;
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  margin: 1px 0 0;
+  accent-color: var(--cf-orange);
+}
+
+.cf-import-row-text {
+  min-width: 0;
+}
+
+.cf-import-row-title,
+.cf-import-row-note {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cf-import-row-title {
+  font-size: 13px;
+  line-height: 18px;
+  color: #e8e6e3;
+}
+
+.cf-import-row-note {
+  min-height: 16px;
+  font-size: 12px;
+  line-height: 16px;
+  color: #9c9a92;
+}
+
+.cf-import-none {
+  padding: 8px;
+  font-size: 13px;
+  color: #c2c0b5;
+}
+
+.cf-import-arrow {
+  flex: 0 0 auto;
+  transition: transform 0.15s ease;
+}
+
+.cf-import-count[aria-expanded="true"] .cf-import-arrow {
+  transform: rotate(180deg);
+}
+
 .cf-import-plan .cf-import-count {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
   font-size: 14px;
   font-weight: 600;
   color: #ffffff;

@@ -2,8 +2,8 @@
 // Sort by for the chat lists of a folder and of the List and Cards views, and the comparison the search's Sort by shares.
 // Globals: CHAT_SORT_DIRECTION, CHAT_SORT_LABELS, chatListSortKey, chatListSortDir, chatSortTime, chatSortValue,
 //          cfSortItems, sortChatItems, renderChatSortControls, setChatListSort, loadChatListSort
-// Depends on: organizer/chat-rows.js (exportedAtById), organizer/content-index.js (contentIndexFiles, contentIndexModified),
-//             lib/chat-markdown.js (exportIdPrefix), cfStoreGet and cfStoreSet (lib/page-store.js, or standalone/library-store.js),
+// Depends on: organizer/chat-rows.js (exportedAtById, chatExportFiles), organizer/content-index.js (contentIndexModified),
+//             cfStoreGet and cfStoreSet (lib/page-store.js, or standalone/library-store.js),
 //             CHAT_LIST_SORT_KEY (lib/storage-keys.js, or standalone/library-store.js). Shared with the offline library.
 //             organizer/chats.js (renderChatList), organizer/home-views.js (renderHomeView), organizer/app.js (currentFolder)
 // Notes: docs/notes/organizer/chat-sort.js.md
@@ -32,7 +32,7 @@ function chatSortValue(chat, key, files) {
   if (key === 'recent') return chatSortTime(chat.updatedAt || chat.date);
   if (key === 'oldest') return chatSortTime(chat.createdAt);
   if (key === 'exported') {
-    const names = files || contentIndexFiles.get(exportIdPrefix(chat.id).toLowerCase()) || [];
+    const names = files || chatExportFiles(chat.id);
     const times = names.map(name => contentIndexModified.get(name)).concat([exportedAtById.get(chat.id)]).filter(Number.isFinite);
     return times.length ? Math.max(...times) : null;
   }

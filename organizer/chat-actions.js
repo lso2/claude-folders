@@ -42,7 +42,7 @@ async function downloadSingleChat(chatId, chatTitle) {
       console.log('[ORGANIZER] Not downloaded:', chatTitle, error);
       return { success: false, error, text: folderRefusalText(response) || retry };
     }
-    await recordExports([{ chatId, filename: response.filename, mark: response.mark, format: response.format || EXPORT_FORMAT }]);
+    await recordExports([{ chatId, filename: response.filename, mark: response.mark, format: response.format || EXPORT_FORMAT, sourceUpdatedAt: response.sourceUpdatedAt }]);
     return { success: true };
   } catch (e) {
     console.log('[ORGANIZER] Not downloaded:', chatTitle, e.message);

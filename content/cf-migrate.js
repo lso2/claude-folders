@@ -1,7 +1,7 @@
 // content/cf-migrate.js
 // Plans which exported chats and Cowork sessions of other accounts are imported into this login.
 // Globals: cfOtherAccountsWithChats, cfMigrationRows, cfMigrationFolderId, cfMigrationContext, cfMigrationGroups,
-//          cfPlanMigration, cfMigrationSummary
+//          cfMigrationCopies, cfPlanMigration, cfMigrationSummary
 // Depends on: lib/chat-markdown.js (exportIdOfFilename, exportIdPrefix), lib/cowork-api.js (isCoworkSessionId),
 //             content/cf-account-view.js (cfViewAccounts), content/cf-import-registry.js (cfLoadImported),
 //             content/cf-text.js (cfHash), content/cf-import-groups.js (cfReadGroupModes, cfImportGroupKey)
@@ -27,26 +27,34 @@ function cfMigrationFolderId(category, name) {
 }
 
 // Read once per dialog: the export files of the data folder by id prefix, the import registry, this login's
-// chat ids and the ids its imported chats came from, the organization the new chats are started in, and the groups' modes
+// chat ids and the chats imported from each source chat, the organization the new chats are started in, and the groups' modes
 async function cfMigrationContext() {
   const listing = await chrome.runtime.sendMessage({ action: 'listExports' });
   if (!listing || !listing.success) throw new Error('the data folder was not listed: ' + ((listing && listing.error) || 'the background answered nothing'));
   const byPrefix = new Map();
   (listing.files || []).forEach(name => {
     const id = exportIdOfFilename(name);
-    if (id && !byPrefix.has(id.toLowerCase())) byPrefix.set(id.toLowerCase(), name);
+    if (!id) return;
+    if (!byPrefix.has(id.toLowerCase())) byPrefix.set(id.toLowerCase(), []);
+    byPrefix.get(id.toLowerCase()).push(name);
   });
   const imported = await cfLoadImported();
   const own = new Set();
-  const importedHere = new Map();
+  // The chats made here from each source chat, by the source's id: [{ id, orgId }]
+  const copies = new Map();
+  const addCopy = (sourceId, id, copyOrgId) => {
+    if (!copies.has(sourceId)) copies.set(sourceId, []);
+    if (!copies.get(sourceId).some(c => c.id === id)) copies.get(sourceId).push({ id, orgId: copyOrgId });
+  };
+  const orgId = await window.chatExporter.getActiveOrganizationId();
   folders.forEach(f => (f.chats || []).forEach(c => {
     own.add(c.id);
     const from = c.importedFrom || {};
-    if (from.chatId) importedHere.set(from.chatId, c.id);
-    if (from.coworkSessionId) importedHere.set(from.coworkSessionId, c.id);
+    if (from.chatId) addCopy(from.chatId, c.id, c.orgId || orgId);
+    if (from.coworkSessionId) addCopy(from.coworkSessionId, c.id, c.orgId || orgId);
   }));
-  const orgId = await window.chatExporter.getActiveOrganizationId();
-  return { byPrefix, imported, own, importedHere, orgId, groupModes: await cfReadGroupModes() };
+  Object.entries(imported).forEach(([sourceId, entry]) => { if (entry && entry.chatId) addCopy(sourceId, entry.chatId, orgId); });
+  return { byPrefix, own, copies, deleted: new Set(), orgId, groupModes: await cfReadGroupModes() };
 }
 
 // The sidebar groups of the accounts, from the folders linked to them: { groups: [{ key, name, mode }], keyOf }, with
@@ -66,46 +74,63 @@ function cfMigrationGroups(accounts, modes) {
   return { groups: Array.from(groups.values()), keyOf };
 }
 
-// Each chat of the accounts goes to the queue, or is counted as imported before, as also in this login's
-// folders, or as having no export file. A chat listed twice is counted once. placed lists the chats imported before
-// that are in a group of the other account. The request is added when the run starts.
-function cfPlanMigration(accounts, context) {
+// The imported chats of the accounts, for content/cf-import-deleted.js: [{ id, orgId }]
+function cfMigrationCopies(accounts, context) {
+  return cfMigrationRows(accounts).flatMap(({ chat }) => context.copies.get(chat.id) || []);
+}
+
+// Every chat of the accounts as a row, a chat listed twice once: { id, title, folder, cowork, at, status, included }.
+// status: 'new', 'deleted' (imported before, and every copy here is in context.deleted), 'imported', 'here' (also in this
+// login's folders) or 'noExport'. New and deleted ones are included. picks maps a chat's id to the choice made in the
+// dialog's list, which goes before that. The included ones are in items, and the counts of the others say why they are
+// skipped. placed lists the chats imported before that are in a group of the other account. The request is added when
+// the run starts.
+function cfPlanMigration(accounts, context, picks) {
   const { groups, keyOf } = cfMigrationGroups(accounts, context.groupModes);
-  const plan = { items: [], chats: 0, tasks: 0, imported: 0, alsoHere: 0, noExport: 0, groups, placed: [] };
+  const plan = { rows: [], items: [], chats: 0, tasks: 0, deleted: 0, skipped: { new: 0, deleted: 0, imported: 0, here: 0, noExport: 0 }, groups, placed: [] };
   const seen = new Set();
   for (const { chat, folder, account } of cfMigrationRows(accounts)) {
     if (seen.has(chat.id)) continue;
     seen.add(chat.id);
     const group = keyOf.get(folder) || null;
-    const earlier = context.importedHere.get(chat.id) || (context.imported[chat.id] && context.imported[chat.id].chatId);
-    if (earlier) {
-      plan.imported++;
-      if (group && context.own.has(earlier)) plan.placed.push({ chatId: earlier, group });
+    const copies = context.copies.get(chat.id) || [];
+    const there = copies.filter(c => !context.deleted.has(c.id));
+    const held = there.find(c => context.own.has(c.id));
+    if (group && held) plan.placed.push({ chatId: held.id, group });
+    const filenames = context.byPrefix.get(exportIdPrefix(chat.id).toLowerCase());
+    let status = copies.length ? 'deleted' : 'new';
+    if (there.length) status = 'imported';
+    else if (context.own.has(chat.id)) status = 'here';
+    else if (!filenames) status = 'noExport';
+    const usual = status === 'new' || status === 'deleted';
+    const included = !!filenames && (picks.has(chat.id) ? picks.get(chat.id) : usual);
+    const cowork = isCoworkSessionId(chat.id);
+    const title = chat.title || 'Untitled';
+    plan.rows.push({ id: String(chat.id), title, folder: folder.name || '', cowork, at: Date.parse(chat.updatedAt || chat.date || '') || 0,
+      status: filenames ? status : 'noExport', included });
+    if (!included) {
+      plan.skipped[status]++;
       continue;
     }
-    if (context.own.has(chat.id)) { plan.alsoHere++; continue; }
-    const filename = context.byPrefix.get(exportIdPrefix(chat.id).toLowerCase());
-    if (!filename) { plan.noExport++; continue; }
-    const common = {
-      filename, title: chat.title || 'Untitled', orgId: context.orgId, accountKey: account.key, migrated: true, group,
+    if (status === 'deleted') plan.deleted++;
+    plan[cowork ? 'tasks' : 'chats']++;
+    plan.items.push({
+      ...(cowork ? { kind: 'cowork', sessionId: chat.id } : { kind: 'migrate', sourceId: chat.id }),
+      replaces: copies.filter(c => context.deleted.has(c.id)).map(c => c.id),
+      filenames, title, orgId: context.orgId, accountKey: account.key, migrated: true, group,
       folderId: cfMigrationFolderId(folder.category, folder.name), folderName: folder.name || 'Imported', category: folder.category || 'Imported'
-    };
-    if (isCoworkSessionId(chat.id)) {
-      plan.items.push({ kind: 'cowork', sessionId: chat.id, ...common });
-      plan.tasks++;
-    } else {
-      plan.items.push({ kind: 'migrate', sourceId: chat.id, ...common });
-      plan.chats++;
-    }
+    });
   }
   return plan;
 }
 
 // The skipped counts as one sentence, or '' when nothing is skipped
 function cfMigrationSummary(plan) {
+  const { skipped } = plan;
   const parts = [];
-  if (plan.imported) parts.push(`${plan.imported} imported before`);
-  if (plan.alsoHere) parts.push(`${plan.alsoHere} also in this account's folders`);
-  if (plan.noExport) parts.push(`${plan.noExport} with no export in the data folder`);
+  if (skipped.imported) parts.push(`${skipped.imported} imported before`);
+  if (skipped.here) parts.push(`${skipped.here} also in this account's folders`);
+  if (skipped.noExport) parts.push(`${skipped.noExport} with no export in the data folder`);
+  if (skipped.new + skipped.deleted) parts.push(`${skipped.new + skipped.deleted} unchecked`);
   return parts.length ? `Skipped: ${parts.join(', ')}.` : '';
 }

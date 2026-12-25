@@ -1,7 +1,8 @@
 // content/cf-export-check.js
 // Sorts the chats of an export run by their files in chats/ and their export records: current, outdated or missing.
 // Globals: CF_TURN_CHECKS_AT_ONCE, CF_STAMP_READS_AT_ONCE, cfLoadExportedFiles, cfRecordSettles, cfReadExportStamps,
-//          cfNewestFile, cfFileIsCurrent, cfExportCheck, cfOutdatedTarget, cfOrgIdFor, cfTurnChanged, cfCheckNewestTurns
+//          cfSharedExportFiles, cfOwnExportFiles, cfNewestFile, CF_FILE_TIME_MARGIN_MS, cfFileIsCurrent, cfExportCheck,
+//          cfOutdatedTarget, cfOrgIdFor, cfTurnChanged, cfCheckNewestTurns
 // Depends on: lib/chat-markdown.js (exportPrefixOfFilename, EXPORT_FORMAT),
 //             lib/cowork-api.js (COWORK_PARALLEL_PAGES, isCoworkSessionId, fetchCoworkNewestTurn),
 //             background.js (listExports, exportStamps), content/cf-data.js (allChats)
@@ -65,6 +66,23 @@ async function cfReadExportStamps(names, opts, onCheck) {
   return { stamps, error: null, cancelled: false };
 }
 
+// The files named in the records of 2 or more chats. Their headers are read before one is used.
+function cfSharedExportFiles(records) {
+  const seen = new Set();
+  const shared = new Set();
+  Object.values(records).forEach(record => {
+    if (!record || !record.filename) return;
+    if (seen.has(record.filename)) shared.add(record.filename);
+    seen.add(record.filename);
+  });
+  return shared;
+}
+
+// names without the files of other chats. stamps: cfReadExportStamps' answer, with the id in each file's header.
+function cfOwnExportFiles(chatId, names, stamps) {
+  return names.filter(name => exportIsOf((stamps.get(name) || {}).id, chatId));
+}
+
 // The most recently written of a chat's files: { filename, at, lastModified, format }, or null when none was read
 function cfNewestFile(names, stamps) {
   let newest = null;
@@ -76,20 +94,24 @@ function cfNewestFile(names, stamps) {
   return newest;
 }
 
-// True when the file is in EXPORT_FORMAT and was written at or after the chat's listed last activity
+// A file with no record was read from claude.ai up to this long before it was written
+const CF_FILE_TIME_MARGIN_MS = 2 * 60 * 1000;
+
+// True when the file is in EXPORT_FORMAT and was written CF_FILE_TIME_MARGIN_MS or more after the chat's listed last activity
 function cfFileIsCurrent(chat, file) {
   const changed = Date.parse((chat && chat.updatedAt) || '');
-  return !!(file && file.format === EXPORT_FORMAT && Number.isFinite(changed) && changed <= file.at);
+  return !!(file && file.format === EXPORT_FORMAT && Number.isFinite(changed) && changed <= file.at - CF_FILE_TIME_MARGIN_MS);
 }
 
 // 'current', 'outdated', or 'turn' for a Cowork session whose newest turn decides. No record, or a record in another
 // format than EXPORT_FORMAT, is outdated. A chat listed with its leaf message id is outdated when that id is not the
-// recorded one. Without both ids, an updatedAt later than the export and than the last turn check is outdated.
+// recorded one. Without both ids, an updatedAt later than the conversation's time at the export and than the last turn
+// check is outdated. A record from before 1.9.1 has no such time, and its export time is used.
 function cfExportCheck(chat, record) {
   if (!record || record.format !== EXPORT_FORMAT) return 'outdated';
   if (chat && chat.mark && record.mark) return chat.mark === record.mark ? 'current' : 'outdated';
   const changed = Date.parse((chat && chat.updatedAt) || '');
-  const seen = Math.max(Date.parse(record.exportedAt || '') || 0, Date.parse(record.checkedAt || '') || 0);
+  const seen = Math.max(Date.parse(record.sourceUpdatedAt || record.exportedAt || '') || 0, Date.parse(record.checkedAt || '') || 0);
   if (!(Number.isFinite(changed) && seen > 0 && changed > seen)) return 'current';
   // A Cowork session's activity time also moves with control, rate limit, system and log events
   return isCoworkSessionId(chat.id) && record.mark ? 'turn' : 'outdated';

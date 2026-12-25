@@ -2,6 +2,31 @@
 
 All notable changes to Claude Folders.
 
+## 1.9.1
+
+**Import from another account**
+
+- A chat whose imported copy was deleted in Claude can be imported again.
+- Chats imported before can be imported again with a checkbox.
+- Added a list of the account's chats, for choosing the ones to import.
+
+**Sync**
+
+- Chats recorded as not found are tried again by a forced resync, and by any sync that lists them.
+- The sync result says when a chat list wasn't read to the end.
+
+**Exports**
+
+- Chats whose IDs start with the same 8 characters each get their own export file.
+- Messages added to a chat while it is being exported are picked up by the next sync.
+- An export is never written over the file of another chat.
+- Downloading a renamed chat in the organizer updates its existing export.
+
+**Development**
+
+- Added tests of the exports, the chat list and the account import.
+- Thanks to Cody Dracars for the report, the export protections and the tests.
+
 ## 1.9.0
 
 **Import from another account**

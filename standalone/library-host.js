@@ -106,18 +106,16 @@ async function cfHostLoadChat(chatId, title) {
     const allow = async () => { await cfHostOpenFolderAccess(); reloadChatView(); };
     return { heading: title || 'Chat not opened', text: words.text, action: words.label ? { label: words.label, run: allow } : null };
   }
-  let content = null;
-  let name = null;
+  let found = null;
   try {
     await libraryListExports();
-    name = libraryExportName(chatId);
-    content = await libraryReadExport(chatId);
+    found = await libraryReadExport(chatId);
   } catch (e) {
     console.log('[LIBRARY] Export not read:', chatId, e.name, e.message);
     return { heading: 'Chat not opened', text: 'This chat\'s export can\'t be read right now.', action: { label: 'Try again', run: reloadChatView } };
   }
-  if (!content) return { heading: 'No export yet', text: 'This chat has no file in the chats folder yet. A sync in the Claude Folders extension exports it.' };
-  return { markdown: content, host: libraryViewHost(name), file: { text: `chats/${name}`, href: cfHostExportFileUrl(name) } };
+  if (!found) return { heading: 'No export yet', text: 'This chat has no file in the chats folder yet. A sync in the Claude Folders extension exports it.' };
+  return { markdown: found.text, host: libraryViewHost(found.name), file: { text: `chats/${found.name}`, href: cfHostExportFileUrl(found.name) } };
 }
 
 // The chat view's reader of chats/<export name>_files (lib/export-page.js cfShowExportPage)

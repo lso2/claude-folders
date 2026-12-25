@@ -6,7 +6,7 @@
 // Depends on: lib/export-state.js (loadExportRecord, adoptExportRecords), lib/chat-markdown.js (EXPORT_FORMAT),
 //             lib/cowork-api.js (fetchCoworkNewestTurn), lib/chat-exporter.js,
 //             content/cf-routes.js, content/cf-chat.js (icons), content/cf-tooltip.js, content/cf-reveal.js
-//             (cfHelperReady), content/cf-composer.js (CF_COMPOSER), inject.css (.cf-state-show)
+//             (cfHelperReady), content/cf-export-check.js (CF_FILE_TIME_MARGIN_MS), content/cf-composer.js (CF_COMPOSER), inject.css (.cf-state-show)
 // Notes: docs/notes/content/cf-export-state.js.md
 
 // Label, icon and look of the page's export button in each state. current is an export that is up to
@@ -86,10 +86,12 @@ async function cfExportFileStatus(ref) {
   const now = turn.now;
   const known = !!(record && record.filename === filename && record.format === EXPORT_FORMAT);
   if (known && record.mark) return { state: now.mark && now.mark !== record.mark ? 'update' : 'show', filename };
-  // A file found by a sync has the time of that sync in its record. The file's own time is checked first.
-  const exportedAt = disk.lastModified || (record && record.exportedAt);
+  // The conversation's own time at the export is compared first. A record without it uses the file's time.
+  const exportedAt = (known && record.sourceUpdatedAt) || disk.lastModified || (record && record.exportedAt);
   const newer = !!(now.at && exportedAt && Date.parse(now.at) > Date.parse(exportedAt));
-  if (!newer && !known && disk.filename && disk.lastModified) {
+  // A message close to the file's time can be missing from the file, and that file is not recorded as current
+  const clear = !now.at || Date.parse(now.at) <= Date.parse(disk.lastModified || '') - CF_FILE_TIME_MARGIN_MS;
+  if (!newer && !known && clear && disk.filename && disk.lastModified) {
     adoptExportRecords([{ chatId: ref.id, filename, mark: now.mark, format, exportedAt: disk.lastModified }])
       .catch(e => console.log('[EXPORT] Export file of', ref.id, 'not recorded:', e.message));
   }

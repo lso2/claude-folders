@@ -2,7 +2,7 @@
 // Shows an import button above the shared chats in a project's Activity tab.
 // Globals: CF_PROJECT_IMPORT_CLASS, cfProjectShareState, cfProjectIdFromPath, cfLoadProjectShares,
 //          cfCheckProjectImport, cfRenderProjectImport, cfImportProjectShares
-// Depends on: lib/chat-exporter.js, lib/share-snapshots.js, content/cf-import-registry.js,
+// Depends on: lib/chat-exporter.js, lib/share-snapshots.js, content/cf-import-registry.js, content/cf-import-deleted.js,
 //             content/cf-import.js (cfStartImportRun), content/cf-notify.js (cfConfirm),
 //             inject.css (.cf-project-import)
 // Notes: docs/notes/content/cf-project-import.js.md
@@ -26,6 +26,8 @@ async function cfLoadProjectShares(projectId) {
   const ownId = await fetchAccountUuid();
   const shares = (await listProjectShares(orgId, { id: projectId, name: String(project.name || 'Project').trim() }))
     .filter(share => !ownId || share.creatorId !== ownId);
+  const gone = await cfForgetDeletedImports(orgId, shares.map(share => share.snapshotId));
+  shares.forEach(share => { if (gone[share.snapshotId]) share.replaces = [gone[share.snapshotId]]; });
   if (shares.length) await cfReconcileImported(orgId, shares);
   const imported = await cfLoadImported();
   await cfFileUnfiledImports(shares, imported);

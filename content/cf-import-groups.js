@@ -57,12 +57,16 @@ async function cfPrepareImportGroups(queue) {
   await cfSaveImportQueue(queue);
 }
 
-function cfPlaceImport(orgId, chatId, groupId) {
+// groupId: the chat's group, or null for none. replaces: the deleted earlier imports of the chat, taken out of their groups.
+function cfPlaceImport(orgId, chatId, groupId, replaces) {
   const write = cfImportGroupWrites.then(async () => {
     const key = cfGroupKey(chatId);
-    const store = await cfChangeGroups(orgId, current => (
-      (current.state.customGroupAssignments || {})[key] === groupId ? [] : [{ type: 'assign', key, groupId }]
-    ));
+    const store = await cfChangeGroups(orgId, current => {
+      const assigned = current.state.customGroupAssignments || {};
+      const edits = replaces.map(cfGroupKey).filter(old => assigned[old]).map(old => ({ type: 'assign', key: old, groupId: null }));
+      if (groupId && assigned[key] !== groupId) edits.push({ type: 'assign', key, groupId });
+      return edits;
+    });
     if (store.left.length) throw new Error('the group is not in Claude\'s saved groups');
     if (store.applied) {
       await cfReportGroups(orgId, store);

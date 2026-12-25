@@ -62,11 +62,12 @@ cfWatchAccountView(() => organizerCurrentKey, (view) => {
 
 // The files in the data folder's chats folder hold every account's exports. A chat of another account
 // has an export there and no record in this browser's storage.
-// Returns { prefixes: Set of lowercase id prefixes, exportedAt: Map of chat id to its last export time in ms, listed:
-// true when the chats folder was listed }.
+// Returns { prefixes: Set of lowercase id prefixes, exportedAt: Map of chat id to its last export time in ms, owners:
+// Map of export file name to the id of the chat recorded with it, listed: true when the chats folder was listed }.
 async function cfHostExportedChats() {
   const prefixes = new Set();
   const exportedAt = new Map();
+  const owners = new Map();
   let listed = null;
   try {
     listed = await chrome.runtime.sendMessage({ action: 'listExports' });
@@ -86,14 +87,18 @@ async function cfHostExportedChats() {
     Object.keys(stored[EXPORTED_CHATS_KEY] || {}).forEach(id => prefixes.add(exportIdPrefix(id).toLowerCase()));
     const records = await loadExportRecords();
     Object.entries(records).forEach(([id, record]) => {
-      if (record && record.filename) prefixes.add(exportIdPrefix(id).toLowerCase());
+      if (record && record.filename) {
+        prefixes.add(exportIdPrefix(id).toLowerCase());
+        // A file recorded for 2 chats has no known owner
+        owners.set(record.filename, owners.has(record.filename) ? null : id);
+      }
       const at = Date.parse((record && record.exportedAt) || '');
       if (Number.isFinite(at)) exportedAt.set(id, at);
     });
   } catch (e) {
     console.log('[ORGANIZER] The export records were not read:', e.message);
   }
-  return { prefixes, exportedAt, listed: !!(listed && listed.success) };
+  return { prefixes, exportedAt, owners, listed: !!(listed && listed.success) };
 }
 
 // View offline on a chat with an export shows the chat in this page (organizer/chat-view.js)

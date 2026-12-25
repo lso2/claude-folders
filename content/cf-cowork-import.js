@@ -1,6 +1,6 @@
 // content/cf-cowork-import.js
 // Builds the attachment and request of a Cowork session imported from another account, and waits for its task.
-// Globals: cfReadExportFile, cfCoworkImportSource, cfWaitForCoworkTurn
+// Globals: cfReadExportFile, cfReadOwnExport, cfCoworkImportSource, cfWaitForCoworkTurn
 // Depends on: lib/cowork-api.js (coworkTurnFinished), content/cf-composer.js (cfSleep), background.js (readExportFile),
 //             content/cf-import-files.js (cfImportFiles), content/cf-migrate-source.js (cfImportRequestText)
 // Notes: docs/notes/content/cf-cowork-import.js.md
@@ -12,20 +12,30 @@ async function cfReadExportFile(filename, maxBytes) {
   return res.content;
 }
 
+// { filename, content } of the chat's export among filenames, the files with its id prefix. The id in the header decides.
+async function cfReadOwnExport(filenames, chatId) {
+  for (const filename of filenames) {
+    const content = await cfReadExportFile(filename);
+    if (exportIsOf(exportSourceId(content), chatId)) return { filename, content };
+  }
+  throw new Error(`${filenames.join(', ')} ${filenames.length === 1 ? 'has' : 'have'} the id of another chat`);
+}
+
 // The export file is attached as it is on disk, with the session's saved files when item.withFiles is true.
 // Cowork reads attachments with its tools. A task imported with its account's folders (content/cf-migrate.js) goes to
 // the folder planned for it.
 async function cfCoworkImportSource(item) {
-  const parts = item.withFiles ? await cfImportFiles(item.filename) : null;
+  const { filename, content } = await cfReadOwnExport(item.filenames, item.sessionId);
+  const parts = item.withFiles ? await cfImportFiles(filename) : null;
   return {
     sourceId: item.sessionId,
     surface: 'cowork',
-    filename: item.filename,
-    attachMarkdown: await cfReadExportFile(item.filename),
+    filename,
+    attachMarkdown: content,
     attachFiles: parts ? parts.files : [],
     filesUnread: parts ? parts.unread : 0,
-    prompt: cfImportRequestText(item, parts),
-    importedFrom: { coworkSessionId: item.sessionId, filename: item.filename, accountKey: item.accountKey || null },
+    prompt: cfImportRequestText(item, parts, filename),
+    importedFrom: { coworkSessionId: item.sessionId, filename, accountKey: item.accountKey || null },
     folderId: item.folderId || 'cowork-imports',
     folderName: item.folderName || 'Imported Cowork chats',
     category: item.category || 'Imported'

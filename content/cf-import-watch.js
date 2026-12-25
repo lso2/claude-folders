@@ -30,6 +30,7 @@ function cfImportEntry(queue, item, source, chatId) {
       folderId: source.folderId,
       folderName: source.folderName,
       category: source.category,
+      replaces: item.replaces || [],
       chat: {
         id: chatId,
         title: item.title,
@@ -137,13 +138,13 @@ async function cfWatchImport(live, entry) {
   if (!entry.filed) {
     let placed = null;
     try {
-      if (groupId) {
-        await cfPlaceImport(entry.orgId, entry.chatId, groupId);
+      if (groupId || entry.filing.replaces.length) {
+        await cfPlaceImport(entry.orgId, entry.chatId, groupId, entry.filing.replaces);
         placed = groupId;
       }
     } catch (e) {
       console.log('[IMPORT] Could not place', entry.chatId, 'in its group -', e.message);
-      result.ungrouped = true;
+      result.ungrouped = !!groupId;
     }
     try {
       await cfFileImport(entry, placed);

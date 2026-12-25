@@ -25,7 +25,7 @@ async function readPopupSessionWork(orgId, held, records, stamps, newIds) {
       continue;
     }
     const record = records[session.id];
-    const exportedAt = Date.parse((record && record.exportedAt) || stamps[session.id] || '') || 0;
+    const exportedAt = Date.parse((record && (record.sourceUpdatedAt || record.exportedAt)) || stamps[session.id] || '') || 0;
     const seen = Math.max(exportedAt, Date.parse((record && record.checkedAt) || '') || 0);
     const last = Date.parse(session.last_event_at || '');
     if (!seen || (Number.isFinite(last) && last > seen)) changed++;
@@ -70,7 +70,7 @@ async function readPopupSyncWork() {
           if (record.mark !== convo.current_leaf_message_uuid) changedChats++;
           continue;
         }
-        const exportedAt = Date.parse((record && record.exportedAt) || stamps[convo.uuid] || '');
+        const exportedAt = Date.parse((record && (record.sourceUpdatedAt || record.exportedAt)) || stamps[convo.uuid] || '');
         const updatedAt = Date.parse(convo.updated_at || '');
         if (!Number.isFinite(exportedAt) || (Number.isFinite(updatedAt) && updatedAt > exportedAt)) changedChats++;
       }

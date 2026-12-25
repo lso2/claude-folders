@@ -6,6 +6,7 @@
 // Notes: docs/notes/content/cf-sync-summary.js.md
 
 // The same sentences go to the modal and to the run record the popup and organizer show (content/cf-sync.js).
+// incomplete is true when an organization's chat list was not read to its end.
 // lines: the counts. details: the organizations and the failure reasons. sublines: the sub-items under a line, keyed
 // by the line's text, such as the Cowork and Claude Code session counts under the account's total.
 // libraryWritten: the background's answer for data.js (background.js scrapedChats), null when nothing was sent.
@@ -34,6 +35,10 @@ function cfSyncSummaryLines(totalChats, scannedTotal, outcome, orgSummaries, cow
   if (libraryWritten === true) lines.push('Offline library updated');
   if (libraryWritten === false) lines.push('Offline library not updated this time');
 
+  // The organizations whose conversation list was not read, or not to its end. The reasons are in the console.
+  const unlisted = (orgSummaries || []).filter(org => org && (org.error || org.incomplete)).map(org => org.name);
+  if (unlisted.length) lines.push(`The chat list of ${unlisted.join(', ')} wasn't read to the end this time. The next sync reads it again.`);
+
   const details = orgLines.length > 1 ? orgLines.slice() : [];
   // Stopped for folder access, the reason is the window's own message and the run record's error (content/cf-sync.js).
   // aborted and the reasons are plain sentences (content/cf-export-run.js).
@@ -41,7 +46,7 @@ function cfSyncSummaryLines(totalChats, scannedTotal, outcome, orgSummaries, cow
   Array.from((result.reasons || new Map()).entries())
     .sort((a, b) => b[1] - a[1])
     .forEach(([reason, count]) => details.push(cfFailureLine(count, reason)));
-  return { lines, details, failures: result.failures || [], sublines };
+  return { lines, details, failures: result.failures || [], sublines, incomplete: unlisted.length > 0 };
 }
 
 // access: { code, folderName, permission } when the exports stopped for folder access. The window then shows the
@@ -61,7 +66,7 @@ function showSyncSuccessModal(summary, access) {
             ? '<svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="3" stroke-linecap="round"><path d="M12 6v8M12 18h.01"/></svg>'
             : '<svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="3"><path d="M20 6L9 17l-5-5"/></svg>'}
         </div>
-        <h2 style="color: #e8e6e3; margin: 0 0 12px; font-size: 24px;">${blocked ? 'Folder access needed' : 'Sync complete'}</h2>
+        <h2 style="color: #e8e6e3; margin: 0 0 12px; font-size: 24px;">${blocked ? 'Folder access needed' : (summary.incomplete ? 'Sync incomplete' : 'Sync complete')}</h2>
         ${blocked ? `<div style="color: #e8e6e3; font-size: 15px; line-height: 1.6; margin-bottom: 16px;">${cfEscapeHtml(blocked)}</div>` : ''}
         <div style="color: #e8e6e3; font-size: 15px; line-height: 1.6; margin-bottom: 24px;">
           ${summary.lines.map(line => `<div style="margin-bottom: 8px;">${cfEscapeHtml(line)}${((summary.sublines || {})[line] || [])

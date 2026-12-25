@@ -3,8 +3,9 @@
 // Globals: CF_IMPORT_BATCH_DEFAULT, CF_IMPORT_BATCH_MAX, CF_IMPORT_PARALLEL_DEFAULT, CF_IMPORT_PARALLEL_MAX,
 //          cfImportDialogChoices, cfImportPlanHtml, cfImportNumber, cfImportOptionsHtml, cfOpenImportDialog
 // Depends on: content/cf-migrate.js, content/cf-migrate-source.js (cfMigrationStyle, CF_IMPORT_REQUESTS), content/cf-import.js
-//             (cfStartImportRun), content/cf-import-groups.js, content/cf-import-controls.js, content/cf-account-view.js,
-//             content/cf-disk.js (cfCheckWriteAccess, cfIsFolderRefusal, cfPromptFolderAccess), content/cf-text.js,
+//             (cfStartImportRun), content/cf-import-groups.js, content/cf-import-controls.js, content/cf-import-deleted.js,
+//             content/cf-import-list.js,
+//             content/cf-account-view.js, content/cf-disk.js (cfCheckWriteAccess), content/cf-text.js,
 //             lib/storage-keys.js (MIGRATION_REQUEST_KEY)
 // Notes: docs/notes/content/cf-import-dialog.js.md
 
@@ -24,12 +25,17 @@ function cfImportDialogChoices() {
   return choices;
 }
 
-function cfImportPlanHtml(plan, accounts) {
+// checking: the imported chats are being looked up in Claude (content/cf-import-deleted.js)
+// open: the chat list is open (content/cf-import-list.js)
+function cfImportPlanHtml(plan, accounts, open, checking) {
   const what = [plan.chats ? `${plan.chats} chat${plan.chats === 1 ? '' : 's'}` : '', plan.tasks ? `${plan.tasks} Cowork task${plan.tasks === 1 ? '' : 's'}` : ''].filter(Boolean).join(' and ');
-  const lines = [`<div class="cf-import-count">${plan.items.length ? `To import: ${what}` : 'Nothing to import'}</div>`];
+  const lines = [`<button type="button" class="cf-import-count" aria-expanded="${open}" aria-controls="cf-import-pane" title="${open ? 'Hide' : 'Show'} the chats">` +
+    `<span>${plan.items.length ? `To import: ${what}` : 'Nothing to import'}</span>${CF_IMPORT_LIST_ARROW}</button>`];
+  if (plan.deleted) lines.push(`<div>${plan.deleted} of them imported before and deleted in Claude since</div>`);
+  if (checking) lines.push('<div>Checking for imported chats deleted in Claude...</div>');
   const skipped = cfMigrationSummary(plan);
   if (skipped) lines.push(`<div>${cfEscapeHtml(skipped)}</div>`);
-  if (plan.noExport) {
+  if (plan.skipped.noExport) {
     const who = accounts.length === 1 ? cfAccountLabel(accounts[0]) : 'each of those accounts';
     lines.push(`<div>Syncing while signed in to ${cfEscapeHtml(who)} writes the missing exports.</div>`);
   }
@@ -45,7 +51,7 @@ function cfImportNumber(field) {
   return value;
 }
 
-// The request with its text, the files and groups boxes, the number of chats at the same time and the batch pause
+// The request with its text, the files, groups and import again boxes, the number of chats at the same time and the batch pause
 function cfImportOptionsHtml(style) {
   return `
       <fieldset class="cf-import-request">
@@ -57,6 +63,7 @@ function cfImportOptionsHtml(style) {
       </fieldset>
       <label class="cf-import-option"><input type="checkbox" class="cf-import-files-on"> Attach each chat's saved images and files</label>
       <label class="cf-import-option cf-import-groups" hidden><input type="checkbox" class="cf-import-groups-on" checked> <span></span></label>
+      <label class="cf-import-option cf-import-again" hidden><input type="checkbox" class="cf-import-again-on"> <span></span></label>
       <label class="cf-import-option">Chats running at the same time
         <input type="number" class="cf-import-number cf-import-parallel" min="1" max="${CF_IMPORT_PARALLEL_MAX}" step="1" value="${CF_IMPORT_PARALLEL_DEFAULT}"></label>
       <label class="cf-import-option cf-import-batch"><input type="checkbox" class="cf-import-batch-on"> Pause after each batch of
@@ -90,6 +97,7 @@ async function cfOpenImportDialog(preselectKey) {
   overlay.className = 'cf-confirm-overlay cf-import-overlay';
   overlay.innerHTML = `
     <div class="cf-confirm-box cf-import-box" role="dialog" aria-modal="true" aria-labelledby="cf-import-title">
+      <div class="cf-import-main">
       <div class="cf-confirm-title" id="cf-import-title">Import chats from another account</div>
       ${choices.length ? `
       <label class="cf-import-label" for="cf-import-from">From</label>
@@ -102,6 +110,8 @@ async function cfOpenImportDialog(preselectKey) {
         <button class="cf-confirm-cancel">${choices.length ? 'Cancel' : 'Close'}</button>
         ${choices.length ? '<button class="cf-confirm-ok cf-import-start" disabled>Import</button>' : ''}
       </div>
+      </div>
+      ${choices.length ? cfImportListHtml() : ''}
     </div>
   `;
   const close = () => {
@@ -130,6 +140,8 @@ async function cfOpenImportDialog(preselectKey) {
   const filesOn = overlay.querySelector('.cf-import-files-on');
   const groupsRow = overlay.querySelector('.cf-import-groups');
   const groupsOn = overlay.querySelector('.cf-import-groups-on');
+  const againRow = overlay.querySelector('.cf-import-again');
+  const againOn = overlay.querySelector('.cf-import-again-on');
   from.focus();
   // Each request has its own text and its own files choice while the dialog is open
   const requests = {
@@ -154,6 +166,12 @@ async function cfOpenImportDialog(preselectKey) {
     return;
   }
   let plan = null;
+  // The accounts whose imported chats were looked up, and the ones being looked up now
+  const checked = new Set();
+  let checking = null;
+  // The checkboxes changed in the chat list: { chat id: checked }
+  const picks = new Map();
+  let open = false;
   // With nothing to import, the button recreates the groups. A request with no text cannot be sent.
   const showStart = () => {
     const n = plan.items.length;
@@ -161,16 +179,57 @@ async function cfOpenImportDialog(preselectKey) {
     start.disabled = n ? !text.value.trim() : !groups;
     start.textContent = n ? `Import ${n}` : (groups ? 'Recreate groups' : 'Import');
   };
+  const pick = (ids, on) => {
+    ids.forEach(id => picks.set(id, on));
+    replan();
+  };
+  const list = cfImportListPane(overlay.querySelector('.cf-import-pane'), pick);
   const replan = () => {
     const choice = choices.find(c => c.value === from.value);
-    plan = cfPlanMigration(choice.accounts, context);
-    planEl.innerHTML = cfImportPlanHtml(plan, choice.accounts);
+    plan = cfPlanMigration(choice.accounts, context, picks);
+    const onCount = planEl.contains(document.activeElement);
+    planEl.innerHTML = cfImportPlanHtml(plan, choice.accounts, open, checking === choice.value);
+    if (onCount) planEl.querySelector('.cf-import-count').focus();
+    list.show(plan.rows);
+    const before = plan.rows.filter(row => row.status === 'imported');
+    const again = before.filter(row => row.included).length;
+    againRow.hidden = !before.length;
+    againRow.querySelector('span').textContent = before.length === 1 ? 'Import the chat imported before again' : `Import the ${before.length} chats imported before again`;
+    againOn.checked = again > 0 && again === before.length;
+    againOn.indeterminate = again > 0 && again < before.length;
     const n = plan.groups.length;
     groupsRow.hidden = !n;
     groupsRow.querySelector('span').textContent = n === 1 ? 'Recreate 1 group and place its imported chats in it' : `Recreate ${n} groups and place their imported chats in them`;
     showStart();
   };
-  from.addEventListener('change', replan);
+  const findDeleted = async () => {
+    const choice = choices.find(c => c.value === from.value);
+    if (checked.has(choice.value) || checking) return;
+    const copies = cfMigrationCopies(choice.accounts, context);
+    checked.add(choice.value);
+    if (!copies.length) return;
+    checking = choice.value;
+    replan();
+    try {
+      (await cfFindDeletedChats(copies)).forEach(id => context.deleted.add(id));
+    } catch (e) {
+      console.log('[IMPORT] The imported chats were not checked for deleted ones:', e.message);
+    }
+    checking = null;
+    replan();
+    findDeleted();
+  };
+  from.addEventListener('change', () => {
+    replan();
+    findDeleted();
+  });
+  againOn.addEventListener('change', () => pick(plan.rows.filter(row => row.status === 'imported').map(row => row.id), againOn.checked));
+  planEl.addEventListener('click', (e) => {
+    if (!e.target.closest('.cf-import-count')) return;
+    open = list.toggle();
+    overlay.querySelector('.cf-import-box').classList.toggle('cf-import-wide', open);
+    replan();
+  });
   groupsOn.addEventListener('change', showStart);
   text.addEventListener('input', () => {
     requests[chosenStyle()].text = text.value;
@@ -182,6 +241,7 @@ async function cfOpenImportDialog(preselectKey) {
     showStart();
   }));
   replan();
+  findDeleted();
 
   start.addEventListener('click', async () => {
     const chosen = chosenStyle();

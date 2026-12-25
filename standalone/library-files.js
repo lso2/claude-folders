@@ -2,8 +2,8 @@
 // Reads exported chats and the files saved beside them from the chats folder beside the library page, opened from disk.
 // Globals: LIBRARY_DB, libraryHandle, libraryExports, libraryDb, libraryLoadHandle, librarySaveHandle,
 //          libraryAccessState, libraryOpenFolder, libraryChatsFolder, libraryListExports, libraryExportPrefix,
-//          libraryReadExport, libraryExportName, libraryExportPartsFolder, libraryReadExportPart, libraryListExportParts
-// Depends on: chat-markdown.js (exportIdPrefix, exportPrefixOfFilename), file-names.js (CF_SWAP_FILE_NAME), both copied
+//          libraryReadExport, libraryExportPartsFolder, libraryReadExportPart, libraryListExportParts
+// Depends on: chat-markdown.js (exportIdPrefix, exportPrefixOfFilename, exportSourceId, exportIsOf), file-names.js (CF_SWAP_FILE_NAME), both copied
 //             beside this page
 // Notes: docs/notes/standalone/library-files.js.md
 
@@ -11,7 +11,7 @@
 // person picks the library folder, and the handle is kept in this page's IndexedDB for later visits.
 const LIBRARY_DB = { name: 'claudeFoldersLibrary', store: 'handles', key: 'libraryFolder' };
 let libraryHandle = null;
-// Export file names in chats/ by lowercased id prefix
+// The export file names in chats/ of each lowercased id prefix
 let libraryExports = new Map();
 
 function libraryDb() {
@@ -83,7 +83,9 @@ async function libraryListExports() {
   for await (const entry of folder.values()) {
     if (entry.kind !== 'file' || !entry.name.endsWith('.md')) continue;
     const prefix = exportPrefixOfFilename(entry.name);
-    if (prefix && !libraryExports.has(prefix)) libraryExports.set(prefix, entry.name);
+    if (!prefix) continue;
+    if (!libraryExports.has(prefix)) libraryExports.set(prefix, []);
+    libraryExports.get(prefix).push(entry.name);
   }
   return libraryExports.size;
 }
@@ -92,17 +94,15 @@ function libraryExportPrefix(chatId) {
   return exportIdPrefix(chatId).toLowerCase();
 }
 
-// The chat's export text, or null when its file is not in the chats folder
+// { name, text } of the chat's export, or null when its file is not in the chats folder. A file with another chat's id
+// in its header is passed over.
 async function libraryReadExport(chatId) {
-  const name = libraryExports.get(libraryExportPrefix(chatId));
-  if (!name) return null;
   const folder = await libraryChatsFolder();
-  return (await (await folder.getFileHandle(name)).getFile()).text();
-}
-
-// The chat's export file name in the chats folder, or null
-function libraryExportName(chatId) {
-  return libraryExports.get(libraryExportPrefix(chatId)) || null;
+  for (const name of libraryExports.get(libraryExportPrefix(chatId)) || []) {
+    const text = await (await (await folder.getFileHandle(name)).getFile()).text();
+    if (exportIsOf(exportSourceId(text), chatId)) return { name, text };
+  }
+  return null;
 }
 
 // chats/<export name without .md>_files, or null when the export saved no files

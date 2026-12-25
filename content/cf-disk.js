@@ -1,9 +1,9 @@
 // content/cf-disk.js
 // Sends export files to the background writer. Without folder access, a save stops with a notice of the folder's state.
-// Globals: CF_FOLDER_REFUSALS, cfIsFolderRefusal, cfWriteExport, cfSaveExport, cfCheckWriteAccess, cfFolderAccessMessage,
+// Globals: CF_FOLDER_REFUSALS, cfIsFolderRefusal, cfFreeExportName, cfWriteExport, cfSaveExport, cfCheckWriteAccess, cfFolderAccessMessage,
 //          cfAccessProblemText, cfPromptFolderAccess, cfReportSave
 // Depends on: content/cf-notify.js, content/cf-export-records.js (markChatAsExported), content/cf-reveal.js (cfNotifySaved),
-//             background.js (saveExport, checkWriteAccess)
+//             background.js (saveExport, freeExportName, checkWriteAccess)
 // Notes: docs/notes/content/cf-disk.js.md
 
 // The refusal codes of a folder check (lib/handle-storage.js cfAccessRefusal)
@@ -11,6 +11,15 @@ const CF_FOLDER_REFUSALS = ['no-folder', 'permission', 'unreadable'];
 
 function cfIsFolderRefusal(result) {
   return !!result && CF_FOLDER_REFUSALS.includes(result.code);
+}
+
+// The name a chat's export is written to (lib/folder-ops.js freeExportName). Without folder access the built name is
+// returned, and the write after it reports the folder's state.
+async function cfFreeExportName(chatId, builtName) {
+  const res = await chrome.runtime.sendMessage({ action: 'freeExportName', chatId, filename: builtName });
+  if (res && res.success) return res.filename;
+  if (cfIsFolderRefusal(res)) return builtName;
+  throw new Error(`the file name ${builtName} was not checked: ${(res && res.error) || 'the background answered nothing'}`);
 }
 
 // One write through the background writer, returning its { success, code, error } as given
@@ -24,11 +33,12 @@ async function cfWriteExport(filename, content) {
 }
 
 // A missing folder or access is reported in a notice. The mark is the conversation's state at export
-// (lib/export-state.js), and format the one cfSaveExportFiles gave (content/cf-export-files.js).
-async function cfSaveExport(filename, content, chatId, mark, format) {
+// (lib/export-state.js), format the one cfSaveExportFiles gave (content/cf-export-files.js), and sourceUpdatedAt the
+// conversation's own time in the answer it was exported from.
+async function cfSaveExport(filename, content, chatId, mark, format, sourceUpdatedAt) {
   const res = await cfWriteExport(filename, content);
   if (res.success) {
-    if (chatId) await markChatAsExported(chatId, { filename, mark, format });
+    if (chatId) await markChatAsExported(chatId, { filename, mark, format, sourceUpdatedAt });
     return { saved: true, filename, chatId: chatId || null };
   }
   console.log('[EXPORT]', filename, 'not saved:', res.code, res.error);

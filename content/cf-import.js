@@ -4,7 +4,7 @@
 //          cfImportSourceId, cfShareImportSource, cfImportSource, cfImportSharePage, cfStartImportRun, cfResumeImport,
 //          cfRunImport, cfSendImport, cfImportNoun, cfFinishImportRun
 // Depends on: lib/share-snapshots.js, lib/chat-markdown.js, lib/cowork-api.js, content/cf-composer.js,
-//             content/cf-import-registry.js, content/cf-cowork-import.js, content/cf-migrate-source.js, content/cf-disk.js,
+//             content/cf-import-registry.js, content/cf-import-deleted.js, content/cf-cowork-import.js, content/cf-migrate-source.js, content/cf-disk.js,
 //             content/cf-import-watch.js, content/cf-import-groups.js, content/cf-import-controls.js,
 //             content/cf-import-record.js (cfImportRunFinish), content/cf-notify.js, content/cf-panel.js (cfClosePanel)
 // Notes: docs/notes/content/cf-import.js.md
@@ -100,6 +100,8 @@ async function cfImportSharePage(btn, snapshotId) {
       sharedAt: snapshot.created_at || null
     };
 
+    const gone = await cfForgetDeletedImports(orgId, [snapshotId]);
+    if (gone[snapshotId]) item.replaces = [gone[snapshotId]];
     let imported = await cfLoadImported();
     if (!imported[snapshotId]) {
       await cfReconcileImported(orgId, [item]);
@@ -220,7 +222,7 @@ async function cfSendImport(live) {
     if (cfImportStopRequested() || cfImportPauseReason()) return;
     live.composerUsed = true;
     // A shared chat is saved to the data folder first. An export of another account is already there.
-    if (source.exportMarkdown) await cfSaveExport(source.filename, source.exportMarkdown, null);
+    if (source.exportMarkdown) await cfSaveExport(await cfFreeExportName(source.sourceId, source.filename), source.exportMarkdown, null);
 
     const surfaceName = source.surface === 'cowork' ? 'Cowork' : 'Chat';
     let composer = await cfComposerReady(30000);

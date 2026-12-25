@@ -256,7 +256,8 @@ async function cfCollectAllChats(rootEl, onProgress, fullResync) {
           continue;
         }
         console.log('[SCRAPER]', org.name + ':', org.collected, 'of', org.accountTotal,
-          'in', org.pages, 'pages', org.stoppedEarly ? '(stopped at the watermark)' : '(read to the end)');
+          'in', org.pages, 'pages', org.stoppedEarly ? '(stopped at the watermark)' : (org.reachedEnd ? '(read to the end)' : '(not read to the end)'));
+        if (org.incomplete) console.log('[SCRAPER]', org.name, 'was not read to the end:', org.incomplete);
         // Only a run that walked to the end of one organization's list can claim
         // contiguous coverage of it
         if (org.reachedEnd && org.oldestStamp) await cfWriteWatermark(org.id, org.oldestStamp);
@@ -265,7 +266,7 @@ async function cfCollectAllChats(rootEl, onProgress, fullResync) {
       // Cowork and Claude Code sessions are listed in full on every sync, from the organizations read above
       const cowork = await cfCollectCoworkSessions(result.orgs.filter(o => !o.error));
       if (result.records.length || cowork.length) {
-        const readToEnd = result.orgs.every(o => o.error || o.reachedEnd);
+        const readToEnd = result.orgs.every(o => !o.error && o.reachedEnd);
         console.log('[SCRAPER] Collected', result.records.length, 'conversations and', cowork.length, 'Cowork and Claude Code sessions across',
           result.orgs.length, 'organizations,', result.accountTotal, 'conversations on this login');
         return {
@@ -474,6 +475,7 @@ async function cfRunSync(fullResync, auto, rewriteAll) {
   if (chatsToExport.length > 0 && !cfSyncStopRequested()) {
     outcome = await cfExportChatList(chatsToExport, {
       readableOrgIds,
+      listedIds,
       notListed,
       rewriteAll,
       waitIfPaused: cfSyncWaitIfPaused,
@@ -517,7 +519,7 @@ async function cfRunSync(fullResync, auto, rewriteAll) {
   if (outcome && outcome.exported) changed.push(`${outcome.exported} exported`);
   if (outcome && outcome.updated) changed.push(`${outcome.updated} updated`);
   if (changed.length) showNotification('Automatic sync: ' + changed.join(', '));
-  cfNoteAutoResult(true, 'Finished: ' + summary.lines.map(line => cfRunLineText(line, summary.sublines)).join('. '));
+  cfNoteAutoResult(true, (summary.incomplete ? 'Finished with an incomplete chat list: ' : 'Finished: ') + summary.lines.map(line => cfRunLineText(line, summary.sublines)).join('. '));
 }
 
 // The progress bar on this page and the run record the popup and organizer read (content/cf-run-state.js)

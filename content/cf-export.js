@@ -25,13 +25,13 @@ function cfSetButtonBusy(btn, label) {
 // Export Update writes over the file the conversation was exported to, whatever title the
 // conversation has now. A new export uses the name built from the current title.
 async function cfExportTarget(chatId, overwrite, builtName) {
-  if (!overwrite) return builtName;
+  if (!overwrite) return cfFreeExportName(chatId, builtName);
   if (overwrite.filename) return overwrite.filename;
   const found = await chrome.runtime.sendMessage({ action: 'findExport', chatId }).catch((e) => {
     console.log('[EXPORT] Export file lookup failed:', e.message);
     return null;
   });
-  return (found && found.success && found.filename) || builtName;
+  return (found && found.success && found.filename) || cfFreeExportName(chatId, builtName);
 }
 
 // The page's export button: Export, Show in folder or Export Update by its state. An up-to-date export
@@ -65,7 +65,7 @@ async function handleExportCurrentChat(btn, overwrite) {
     }
     const filename = await cfExportTarget(currentChatId, overwrite, result.filename);
     const out = await cfSaveExportFiles(filename, result.markdown, result.files);
-    cfReportSave(await cfSaveExport(filename, out.markdown, currentChatId, result.mark, out.format));
+    cfReportSave(await cfSaveExport(filename, out.markdown, currentChatId, result.mark, out.format, result.sourceUpdatedAt));
   } catch (e) {
     console.log('[EXPORT] Chat not exported:', e.message);
     showNotification(CF_EXPORT_RETRY_TEXT, true);
@@ -88,7 +88,7 @@ async function handleExportCoworkPage(btn, sessionId, overwrite) {
     }
     const filename = await cfExportTarget(sessionId, overwrite, result.filename);
     const out = await cfSaveExportFiles(filename, result.markdown, result.files);
-    cfReportSave(await cfSaveExport(filename, out.markdown, sessionId, result.mark, out.format));
+    cfReportSave(await cfSaveExport(filename, out.markdown, sessionId, result.mark, out.format, result.sourceUpdatedAt));
   } catch (e) {
     console.log('[EXPORT] Session not exported:', e.message);
     showNotification(CF_EXPORT_RETRY_TEXT, true);
@@ -116,7 +116,7 @@ async function handleExportSharePage(btn, snapshotId) {
     const snapshot = await fetchSnapshot(orgId, snapshotId);
     const projectName = await cfShareProjectName(orgId, snapshot.project_uuid);
     const markdown = snapshotToMarkdown(snapshot, projectName);
-    const filename = generateExportFilename(snapshotId, snapshot.snapshot_name);
+    const filename = await cfFreeExportName(snapshotId, generateExportFilename(snapshotId, snapshot.snapshot_name));
     cfReportSave(await cfSaveExport(filename, markdown, null));
   } catch (e) {
     console.log('[EXPORT] Shared chat not exported:', e.message);

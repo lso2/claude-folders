@@ -175,6 +175,7 @@ Claude sorts your chat titles into categories and folders. The request is automa
 - Choose the same data folder in both accounts. Syncing the first account exports its chats to `chats/`
 - In the second account, click **Import from another account** under the account dropdown in the Folders panel, or beside the account dropdown in the organizer. Clicking the organizer's button opens the dialog in a new claude.ai tab, and the import is run in that tab
 - The dialog has the account to import from (**All other accounts** is the first choice with 2 or more), the account to import into, and the number of chats and Cowork tasks to import, with the ones skipped as imported before or with no export
+- Clicking the **To import** line opens a list of the account's chats at the right, with a search field, **Check all** and **Uncheck all**. New chats are checked, and chats already imported are unchecked. Checking a chat imports it, again if it was imported before, and unchecking it skips it
 - **Request sent with each chat**: **Short** (Claude replies with one line), chosen until it is changed, or **Reconstruct** (Claude replies with a summary of the chat). The choice is saved to the settings page
 - The text of the chosen request is in a box under it and can be edited before importing. `{title}` is the chat's title, and `{files}` is a sentence about its attached files
 - **Attach each chat's saved images and files** is checked for **Reconstruct** and unchecked for **Short**. Images are attached first, then artifacts and other files, up to 19 files, with any more in one zip. Each attached file is named after its path in the chat's files folder, such as `uploads-image.png`
@@ -186,7 +187,7 @@ Claude sorts your chat titles into categories and folders. The request is automa
 - Clicking **×** hides the bar while the import keeps running. **Import from another account** in the Folders panel shows it again
 - The popup and the organizer show the import's progress and result
 - Each import is filed in this account's folder with the same name and category, or in a new folder of that name
-- Clicking **Import from another account** again skips the chats already imported
+- Clicking **Import from another account** again skips the chats already imported. A chat whose copy was deleted in Claude is imported again, and checking **Import the N chats imported before again** imports all of them again
 
 ### Accounts
 - Each Claude login has its own folders and its own data file, `data.<account>.json`, in the data folder
