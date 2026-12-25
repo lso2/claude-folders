@@ -54,7 +54,7 @@ async function cfMigrationContext() {
     if (from.coworkSessionId) addCopy(from.coworkSessionId, c.id, c.orgId || orgId);
   }));
   Object.entries(imported).forEach(([sourceId, entry]) => { if (entry && entry.chatId) addCopy(sourceId, entry.chatId, orgId); });
-  return { byPrefix, own, copies, deleted: new Set(), orgId, groupModes: await cfReadGroupModes() };
+  return { byPrefix, own, copies, deleted: new Set(), unsynced: [], orgId, groupModes: await cfReadGroupModes() };
 }
 
 // The sidebar groups of the accounts, from the folders linked to them: { groups: [{ key, name, mode }], keyOf }, with
@@ -76,12 +76,12 @@ function cfMigrationGroups(accounts, modes) {
 
 // The imported chats of the accounts, for content/cf-import-deleted.js: [{ id, orgId }]
 function cfMigrationCopies(accounts, context) {
-  return cfMigrationRows(accounts).flatMap(({ chat }) => context.copies.get(chat.id) || []);
+  return cfMigrationRows(accounts).concat(context.unsynced).flatMap(({ chat }) => context.copies.get(chat.id) || []);
 }
 
 // Every chat of the accounts as a row, a chat listed twice once: { id, title, folder, cowork, surface, at, status, included }.
 // status: 'new', 'deleted' (imported before, and every copy here is in context.deleted), 'imported', 'here' (also in this
-// login's folders) or 'noExport'. New and deleted ones are included. picks maps a chat's id to the choice made in the
+// login's folders) or 'noExport'. unsynced is true for an export of context.unsynced (content/cf-import-unsynced.js). New and deleted ones are included. picks maps a chat's id to the choice made in the
 // dialog's list, which goes before that. The included ones are in items, and the counts of the others say why they are
 // skipped. surface is where the chat is started, 'chat' or 'cowork': the kind it was in the other account, unless
 // surfaces has another one for its id. placed lists the chats imported before that are in a group of the other account. The request is added when
@@ -90,7 +90,7 @@ function cfPlanMigration(accounts, context, picks, surfaces) {
   const { groups, keyOf } = cfMigrationGroups(accounts, context.groupModes);
   const plan = { rows: [], items: [], chats: 0, tasks: 0, deleted: 0, skipped: { new: 0, deleted: 0, imported: 0, here: 0, noExport: 0 }, groups, placed: [] };
   const seen = new Set();
-  for (const { chat, folder, account } of cfMigrationRows(accounts)) {
+  for (const { chat, folder, account } of cfMigrationRows(accounts).concat(context.unsynced)) {
     if (seen.has(chat.id)) continue;
     seen.add(chat.id);
     const group = keyOf.get(folder) || null;
@@ -109,7 +109,7 @@ function cfPlanMigration(accounts, context, picks, surfaces) {
     const surface = surfaces.get(chat.id) || (cowork ? 'cowork' : 'chat');
     const title = chat.title || 'Untitled';
     plan.rows.push({ id: String(chat.id), title, folder: folder.name || '', cowork, surface, at: Date.parse(chat.updatedAt || chat.date || '') || 0,
-      status: filenames ? status : 'noExport', included });
+      status: filenames ? status : 'noExport', included, unsynced: !!chat.unsynced });
     if (!included) {
       plan.skipped[status]++;
       continue;

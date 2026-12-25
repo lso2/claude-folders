@@ -176,6 +176,7 @@ Claude sorts your chat titles into categories and folders. The request is automa
 - In the second account, click **Import from another account** under the account dropdown in the Folders panel, or beside the account dropdown in the organizer. Clicking the organizer's button opens the dialog in a new claude.ai tab, and the import is run in that tab
 - The dialog has the account to import from (**All other accounts** is the first choice with 2 or more), the account to import into, and the number of chats and Cowork tasks to import, with the ones skipped as imported before or with no export
 - Clicking the **To import** line opens a list of the account's chats at the right, with a search field, **Check all**, **Uncheck all** and **Default**. New chats are checked, and chats already imported are unchecked. Checking a chat imports it, again if it was imported before, and unchecking it skips it
+- An exported chat that no account has synced yet is listed too, marked **Exported, not synced yet**
 - Each row has a **Chat** and **Cowork** switch, set to the chat's own kind. Changing it starts the chat as the other kind
 - **Request sent with each chat**: **Short** (Claude replies with one line), chosen until it is changed, or **Reconstruct** (Claude replies with a summary of the chat). The choice is saved to the settings page
 - The text of the chosen request is in a box under it and can be edited before importing. `{title}` is the chat's title, and `{files}` is a sentence about its attached files

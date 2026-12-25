@@ -10,7 +10,7 @@ const COPY = '99999999-aaaa-4000-8000-000000000009';
 function planner() {
   const c = load(['lib/chat-markdown.js', 'content/cf-import-groups.js', 'content/cf-migrate.js'], { folders: [], cfHash: () => 'folder' });
   const accounts = [{ key: 'other', folders: [{ name: 'Test', category: 'Work', chats: [{ id: A, title: 'A' }] }] }];
-  const context = { byPrefix: new Map([['12345678', ['12345678_A.md']]]), own: new Set([COPY]), copies: new Map([[A, [{ id: COPY, orgId: 'org' }]]]), deleted: new Set(), orgId: 'org', groupModes: {} };
+  const context = { byPrefix: new Map([['12345678', ['12345678_A.md']]]), own: new Set([COPY]), copies: new Map([[A, [{ id: COPY, orgId: 'org' }]]]), deleted: new Set(), orgId: 'org', unsynced: [], groupModes: {} };
   return { plan: (...picks) => c.cfPlanMigration(accounts, context, new Map(picks), new Map()), context };
 }
 test('a chat imported before is skipped, unless it is checked', () => {
@@ -40,7 +40,7 @@ test('an unchecked chat is skipped, and one without an export cannot be checked'
 test('a chat is started as its own kind unless the switch says otherwise', () => {
   const c = load(['lib/chat-markdown.js', 'content/cf-import-groups.js', 'content/cf-migrate.js'], { folders: [], cfHash: () => 'folder' });
   const accounts = [{ key: 'other', folders: [{ name: 'Test', category: 'Work', chats: [{ id: A, title: 'A' }, { id: 'cse_b', title: 'B' }] }] }];
-  const context = { byPrefix: new Map([['12345678', ['a.md']], ['cse_b', ['b.md']]]), own: new Set(), copies: new Map(), deleted: new Set(), orgId: 'org', groupModes: {} };
+  const context = { byPrefix: new Map([['12345678', ['a.md']], ['cse_b', ['b.md']]]), own: new Set(), copies: new Map(), deleted: new Set(), orgId: 'org', unsynced: [], groupModes: {} };
   const plan = surfaces => c.cfPlanMigration(accounts, context, new Map(), new Map(surfaces));
   assert.deepEqual([...plan([]).items.map(i => i.surface)], ['chat', 'cowork']);
   const changed = plan([[A, 'cowork']]);
@@ -57,6 +57,18 @@ test('Claude\'s turn has ended only at a result after its reply', async () => {
   assert.equal(await ended(['user', 'result']), false);
   assert.equal(await ended(['result', 'user', 'assistant', 'user', 'assistant']), false);
   assert.equal(await ended(['user', 'assistant', 'result', 'control_request']), true);
+});
+test('an export in no account\'s folders is listed unless it is this login\'s own or a shared chat', async () => {
+  const id = n => `${String(n).repeat(8)}-aaaa-4000-8000-000000000001`;
+  const files = { 'other.md': markdown(id(1)), 'own.md': markdown(id(2)), 'unclear.md': markdown(id(3)), 'shared.md': `# S\n\n**Shared link:** https://claude.ai/share/${id(4)}\n\n---\n`, 'held.md': markdown(id(5)) };
+  const c = load(['lib/chat-markdown.js', 'content/cf-export-check.js', 'content/cf-import-unsynced.js'], {
+    chrome: { runtime: { sendMessage: async m => ({ success: true, stamps: Object.fromEntries(m.names.map(n => [n, { lastModified: '2026-12-25T00:00:00Z', id: (/[0-9a-f-]{36}/.exec(files[n]) || [])[0] }])) }) } },
+    cfViewAccounts: () => [{ folders: [{ chats: [{ id: id(5) }] }] }], cfReadExportFile: async name => files[name],
+    conversationUrl: (org, chat) => chat, fetch: async chat => ({ ok: chat === id(2), status: chat === id(2) ? 200 : (chat === id(3) ? 500 : 404) }),
+    window: { chatExporter: { listAccessibleOrganizations: async () => [{ id: 'org' }] } }
+  });
+  const rows = await c.cfFindUnsyncedExports(new Map(Object.keys(files).map((n, i) => [String(i + 1).repeat(8), [n]])));
+  assert.deepEqual([...rows.map(r => r.chat.id)].sort(), [id(1), id(3)]);
 });
 test('only a 404 counts as deleted, and an incomplete chat list finds none', async () => {
   const status = { a: 404, b: 200, c: 500 };

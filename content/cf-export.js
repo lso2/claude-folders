@@ -3,7 +3,7 @@
 // Globals: CF_EXPORT_RETRY_TEXT, CF_SPIN_ICON, cfSetButtonBusy, cfExportTarget, cfPageExportClick, handleExportCurrentChat,
 //          handleExportCoworkPage, cfShareProjectName, handleExportSharePage
 // Depends on: lib/chat-exporter.js, lib/share-snapshots.js, lib/chat-markdown.js,
-//             lib/cowork-export.js, content/cf-disk.js, content/cf-export-files.js, content/cf-notify.js, content/cf-reveal.js,
+//             lib/cowork-export.js, content/cf-disk.js, content/cf-export-files.js, content/cf-export-filing.js, content/cf-notify.js, content/cf-reveal.js,
 //             content/cf-export-state.js
 // Notes: docs/notes/content/cf-export.js.md
 
@@ -65,7 +65,9 @@ async function handleExportCurrentChat(btn, overwrite) {
     }
     const filename = await cfExportTarget(currentChatId, overwrite, result.filename);
     const out = await cfSaveExportFiles(filename, result.markdown, result.files);
-    cfReportSave(await cfSaveExport(filename, out.markdown, currentChatId, result.mark, out.format, result.sourceUpdatedAt));
+    const saved = await cfSaveExport(filename, out.markdown, currentChatId, result.mark, out.format, result.sourceUpdatedAt);
+    cfReportSave(saved);
+    if (saved.saved) await cfFileExportedChat(currentChatId, out.markdown, result.sourceUpdatedAt);
   } catch (e) {
     console.log('[EXPORT] Chat not exported:', e.message);
     showNotification(CF_EXPORT_RETRY_TEXT, true);
@@ -88,7 +90,9 @@ async function handleExportCoworkPage(btn, sessionId, overwrite) {
     }
     const filename = await cfExportTarget(sessionId, overwrite, result.filename);
     const out = await cfSaveExportFiles(filename, result.markdown, result.files);
-    cfReportSave(await cfSaveExport(filename, out.markdown, sessionId, result.mark, out.format, result.sourceUpdatedAt));
+    const saved = await cfSaveExport(filename, out.markdown, sessionId, result.mark, out.format, result.sourceUpdatedAt);
+    cfReportSave(saved);
+    if (saved.saved) await cfFileExportedChat(sessionId, out.markdown, result.sourceUpdatedAt);
   } catch (e) {
     console.log('[EXPORT] Session not exported:', e.message);
     showNotification(CF_EXPORT_RETRY_TEXT, true);

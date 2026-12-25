@@ -39,7 +39,7 @@ function cfImportSurfaceHtml(row) {
 
 // split: false on a page with one message box for chats and tasks, where the switch is left out
 function cfImportRowHtml(row, split) {
-  const note = [row.folder, row.cowork ? 'Cowork' : '', CF_IMPORT_ROW_NOTES[row.status] || ''].filter(Boolean).join(', ');
+  const note = [row.folder, row.cowork ? 'Cowork' : '', row.unsynced ? 'Exported, not synced yet' : '', CF_IMPORT_ROW_NOTES[row.status] || ''].filter(Boolean).join(', ');
   return `<li><label class="cf-import-row"><input type="checkbox" data-id="${cfEscapeHtml(row.id)}"${row.included ? ' checked' : ''}${row.status === 'noExport' ? ' disabled' : ''}>` +
     `<span class="cf-import-row-text"><span class="cf-import-row-title">${cfEscapeHtml(row.title)}</span><span class="cf-import-row-note">${cfEscapeHtml(note)}</span></span></label>${split ? cfImportSurfaceHtml(row) : ''}</li>`;
 }

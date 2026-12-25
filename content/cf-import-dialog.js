@@ -4,7 +4,7 @@
 //          cfImportDialogChoices, cfImportPlanHtml, cfImportNumber, cfImportChoiceHtml, cfImportOptionsHtml, cfOpenImportDialog
 // Depends on: content/cf-migrate.js, content/cf-migrate-source.js (cfMigrationStyle, CF_IMPORT_REQUESTS), content/cf-import.js
 //             (cfStartImportRun), content/cf-import-groups.js, content/cf-import-controls.js, content/cf-import-deleted.js,
-//             content/cf-import-list.js, content/cf-model-menu.js (cfModelList),
+//             content/cf-import-list.js, content/cf-import-unsynced.js, content/cf-model-menu.js (cfModelList),
 //             content/cf-composer.js (cfComposerParts, cfSurfaceGroup),
 //             content/cf-account-view.js, content/cf-disk.js (cfCheckWriteAccess), content/cf-text.js,
 //             lib/storage-keys.js (MIGRATION_REQUEST_KEY)
@@ -96,7 +96,8 @@ async function cfOpenImportDialog(preselectKey) {
     }
     return;
   }
-  if (!cfAccountList) await cfLoadAccountList();
+  // Read again at each opening: another login can have exported or synced since
+  await cfLoadAccountList();
   const choices = cfImportDialogChoices();
   const selected = choices.find(c => c.value === preselectKey) || choices.find(c => c.value !== 'all') || null;
   const style = await cfMigrationStyle();
@@ -262,7 +263,15 @@ async function cfOpenImportDialog(preselectKey) {
     showStart();
   }));
   replan();
-  findDeleted();
+  // The exports of chats in no account's folders are added once they are read
+  cfFindUnsyncedExports(context.byPrefix)
+    .then(rows => {
+      context.unsynced = rows;
+      if (rows.length) checked.clear();
+      replan();
+    })
+    .catch(e => console.log('[IMPORT] The exports of chats not synced yet were not read:', e.message))
+    .then(findDeleted);
 
   start.addEventListener('click', async () => {
     const chosen = chosenStyle();

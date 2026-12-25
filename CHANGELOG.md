@@ -2,6 +2,17 @@
 
 All notable changes to Claude Folders.
 
+## 1.9.3
+
+**Import from another account**
+
+- Fixed newly exported chats missing from the import list.
+- Exports of chats that were never synced are listed too.
+
+**Exports**
+
+- Exporting a chat from its page adds it to Unsorted Chats when it is in no folder.
+
 ## 1.9.2
 
 **Import from another account**
