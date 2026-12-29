@@ -140,6 +140,10 @@
       <h2 class="settings-heading" id="helpExportsHeading">Exported Chats</h2>
       <p class="settings-text">Each chat is saved in the <code>chats</code> folder as <code>&lt;first 8 characters of the chat id&gt;_&lt;title&gt;.md</code>. Each message has its date and time under its Human or Claude heading.</p>
       <p class="settings-text">An export is written again by the next sync when the chat changed after the export, or when the export has no message times. The progress shows <strong>Updating</strong> for those and <strong>Exporting</strong> for new files.</p>
+      <p class="settings-text"><strong>Clean up exports</strong> removes foul language and excess punctuation from exported chats, and converts all caps to sentence case.</p>
+      <div class="settings-actions">
+        <button type="button" class="btn" data-help-action="tab" data-tab="main" data-target="cleanHeading">Go to Clean up exports</button>
+      </div>
       <figure class="help-figure">
         <img src="help/help-export.png" alt="An exported chat in the offline view with the export header and the date and time under Human and Claude" width="900" height="640">
         <figcaption>An export opened with View Offline in the organizer.</figcaption>

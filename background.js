@@ -10,7 +10,7 @@ const CF_BACKGROUND_FILES = ['lib/build-reload.js', 'lib/background-build.js', '
   'lib/activity-kinds.js', 'lib/activity-log.js', 'lib/run-failures.js', 'lib/activity-watch.js',
   'lib/account-identity.js', 'lib/account-migrate.js', 'lib/account-entries.js', 'lib/accounts.js', 'lib/tab-handoff.js', 'lib/organize-tabs.js',
   'lib/shell-address.js', 'lib/claude-tab.js', 'lib/account-restore.js', 'lib/auto-sync.js', 'lib/first-run.js', 'lib/library-refresh.js',
-  'lib/folder-worker.js', 'lib/chat-page-runs.js', 'lib/every-visit.js', 'lib/setup-tabs.js', 'lib/update-check.js', 'lib/group-pushes.js', 'lib/group-folders.js'];
+  'lib/clean-defaults.js', 'lib/folder-worker.js', 'lib/chat-page-runs.js', 'lib/clean-runs.js', 'lib/every-visit.js', 'lib/setup-tabs.js', 'lib/update-check.js', 'lib/group-pushes.js', 'lib/group-folders.js'];
 importScripts(...CF_BACKGROUND_FILES);
 
 let cachedData = null;
@@ -452,6 +452,7 @@ async function handleMessage(message, sender, sendResponse) {
         await cfWriteLibraryFiles();
         // The chat pages of the exports already in the folder (lib/chat-page-runs.js)
         cfUpdateChatPages('folder access allowed');
+        cfResumeCleanRun(['blocked']);
         break;
 
       // The toolbar popup's pick. The Allow on every visit page opens next and announces the access (lib/setup-tabs.js).

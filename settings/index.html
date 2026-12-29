@@ -118,6 +118,35 @@
       <p class="settings-result" id="autoSyncResult" hidden></p>
     </section>
 
+    <section class="settings-card" aria-labelledby="cleanHeading">
+      <h2 class="settings-heading" id="cleanHeading">Clean up exports</h2>
+      <p class="settings-muted">Removes foul language and excess punctuation from exported chats.</p>
+      <label class="settings-check"><input type="checkbox" data-clean="on"> Clean new exports</label>
+      <h3 class="settings-subheading">Lists</h3>
+      <div id="cleanLists"></div>
+      <h3 class="settings-subheading">Rules</h3>
+      <label class="settings-check"><input type="checkbox" data-clean="punctuation"> Shorten !!!! and ???? to one mark</label>
+      <label class="settings-check"><input type="checkbox" data-clean="caps"> Convert all caps to sentence case</label>
+      <label class="settings-check"><input type="checkbox" data-clean="repeats"> Remove repeated lines</label>
+      <label class="settings-check"><input type="checkbox" data-clean="tools"> Remove file contents and command results</label>
+      <p class="settings-result" id="cleanResult" hidden></p>
+      <h3 class="settings-subheading">Existing exports</h3>
+      <p class="settings-text" id="cleanRunText"></p>
+      <div class="settings-actions" id="cleanRunButtons">
+        <button type="button" class="btn" id="cleanRun">Clean existing exports</button>
+        <button type="button" class="btn" id="cleanPause" hidden>Pause</button>
+        <button type="button" class="btn" id="cleanResume" hidden>Resume</button>
+        <button type="button" class="btn btn-light" id="cleanStop" hidden>Stop</button>
+      </div>
+      <div class="settings-confirm" id="cleanConfirm" hidden>
+        <p class="settings-text" id="cleanQuestion"></p>
+        <div class="settings-actions">
+          <button type="button" class="btn" id="cleanYes">Clean exports</button>
+          <button type="button" class="btn btn-light" id="cleanNo">Cancel</button>
+        </div>
+      </div>
+    </section>
+
     <section class="settings-card" aria-labelledby="buttonColorHeading">
       <h2 class="settings-heading" id="buttonColorHeading">Button color</h2>
       <p class="settings-muted">The color of the orange buttons on claude.ai, in the popup, on this page and in the offline library. Every other orange there takes a matching shade, and hovering a button shows a lighter one. The organizer keeps its own oranges until Apply to the organizer is checked.</p>
@@ -320,6 +349,7 @@
   <script src="../lib/build-reload.js"></script>
   <script src="../lib/apply-update.js"></script>
   <script src="../lib/storage-keys.js"></script>
+  <script src="../lib/clean-defaults.js"></script>
   <script src="../lib/color-variants.js"></script>
   <script src="../lib/select-size.js"></script>
   <script src="../lib/button-color.js"></script>
@@ -342,6 +372,8 @@
   <script src="settings-group-sync.js"></script>
   <script src="settings-header-buttons.js"></script>
   <script src="settings-button-color.js"></script>
+  <script src="settings-clean.js"></script>
+  <script src="settings-clean-run.js"></script>
   <script src="settings-transfer.js"></script>
   <script src="settings-folder-lists.js"></script>
   <script src="../lib/page-store.js"></script>

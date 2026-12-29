@@ -371,6 +371,37 @@ a.btn {
   font-size: 14px;
 }
 
+/* The expandable lists of Clean up exports (settings/settings-clean.js) */
+.settings-details {
+  margin: 0 0 10px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.settings-details summary {
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.settings-details[open] summary {
+  margin-bottom: 8px;
+}
+
+.settings-textarea {
+  display: block;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--card);
+  color: var(--text);
+  font-family: Consolas, Menlo, monospace;
+  font-size: 13px;
+  line-height: 1.5;
+  resize: vertical;
+}
+
 /* Help: numbered steps and screenshots of the extension */
 .help-steps {
   margin: 0 0 8px;

@@ -1,7 +1,7 @@
 // settings/settings-transfer.js
 // Saves the extension's settings as a JSON file and reads such a file back in.
 // Globals: SETTINGS_FILE_APP, SETTINGS_FILE_CHECKS, settingsFileCheck, exportSettingsFile, importSettingsFile
-// Depends on: lib/storage-keys.js (the setting key names), settings/settings-format.js (settingsShowResult),
+// Depends on: lib/storage-keys.js (the setting key names), lib/clean-defaults.js (EXPORT_CLEAN_DEFAULT), settings/settings-format.js (settingsShowResult),
 //             settings/settings.js (renderSettings)
 // Notes: docs/notes/settings/settings-transfer.js.md
 
@@ -17,6 +17,8 @@ const SETTINGS_FILE_CHECKS = {
   [ORGANIZER_LAYOUT_KEY]: v => !!v && Number.isFinite(v.width) && typeof v.collapsed === 'boolean',
   [SETTINGS_LAYOUT_KEY]: v => !!v && Number.isFinite(v.width) && typeof v.collapsed === 'boolean',
   [ORGANIZER_HOME_VIEW_KEY]: v => ['list', 'cards', 'categories'].includes(v),
+  [EXPORT_CLEAN_KEY]: v => !!v && Object.entries(EXPORT_CLEAN_DEFAULT).every(([field, value]) => v[field] === undefined || (Array.isArray(value)
+    ? Array.isArray(v[field]) && v[field].every(line => typeof line === 'string') : typeof v[field] === 'boolean')),
   [CHAT_LIST_SORT_KEY]: v => !!v && ['name', 'recent', 'oldest', 'exported'].includes(v.key) && (v.dir === 'asc' || v.dir === 'desc')
 };
 

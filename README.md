@@ -284,11 +284,19 @@ Or download and extract the ZIP file.
 ![The settings page](screens/settings.png)
 
 - Open the settings page with the gear in the popup or the Folders panel, or **Settings** in the organizer
-- **Settings**: Data folder, Claude groups, Sidebar header, Automatic sync, Button color, Claude Folders Helper, Accounts, and Clear folder data
+- **Settings**: Data folder, Claude groups, Sidebar header, Automatic sync, Clean up exports, Button color, Claude Folders Helper, Accounts, and Clear folder data
 - **Import/Export**: the settings file, the folder lists for Claude, and Import from another account
 - **Log**: every sync, export, import, folder change, and settings change, filtered by kind
 - **Help**: the setup steps, with a button for each step
 - **About**: the version, the GitHub link, and **Donate**
+
+### Clean Up Exports
+
+1. On the settings page, open **Clean up exports**
+2. Open **Words to remove**, **Replacement rules** or **Keep as written**, edit the list with one entry per line, and click **Save**
+3. Check the rules you want
+4. Check **Clean new exports**
+5. Click **Clean existing exports** to clean the files in the `chats` folder. This is permanent. **Pause**, **Resume** and **Stop** appear during the run
 
 ### Button Color
 

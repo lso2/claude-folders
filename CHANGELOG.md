@@ -2,6 +2,16 @@
 
 All notable changes to Claude Folders.
 
+## 1.9.4
+
+**Exports**
+
+- Added Clean up exports, a filter for foul language with an editable word list.
+- Added replacement rules for swapping one word for another.
+- Added cleanup of repeated punctuation, all caps and repeated lines.
+- Added removal of file contents and command results.
+- Added cleanup of existing exports, with pause, resume and stop.
+
 ## 1.9.3
 
 **Import from another account**

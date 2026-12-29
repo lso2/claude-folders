@@ -147,6 +147,17 @@ Claude sorts your chat titles into categories and folders. The request is automa
 - An export with no message timestamps, or older than the chat's newest change, is written again over its file by the next sync or folder export
 - Exports stored in `/chats/` subfolder within your data directory
 
+### Clean Up Exports
+- **Clean up exports** on the settings page removes foul language and excess punctuation from exported chats
+- **Clean new exports** cleans every chat as it is exported. Off by default
+- **Words to remove**, **Replacement rules** and **Keep as written** are editable lists with one entry per line, each with **Save** and **Reset to default**
+- `bitch*` also covers bitches and bitching. `*fuck*` also covers letters in front of the word
+- `shit = stuff` is a replacement rule
+- Link targets and web addresses stay as written
+- **Shorten !!!! and ???? to one mark**, **Convert all caps to sentence case** and **Remove repeated lines** are on by default. Sentence case and repeated lines apply to your own messages
+- **Remove file contents and command results** shrinks exports with many tool calls. The name of each tool call stays
+- **Clean existing exports** cleans all files in `chats/`, with **Pause**, **Resume** and **Stop**. A run cut off by closing the browser continues when the browser opens again. The **Saved** line in a cleaned file's header has the original export time
+
 ### Shared Chats
 - Shared chats (`claude.ai/share/...`) show **Export** and **Import** at the top right
 - Clicking **Export** saves the shared transcript to `chats/` in your data folder
