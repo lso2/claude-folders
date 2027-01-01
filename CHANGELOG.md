@@ -2,6 +2,22 @@
 
 All notable changes to Claude Folders.
 
+## 1.9.5
+
+**Exports**
+
+- Added export progress to the Export button.
+- Fixed long exports shown as finished too early.
+- Fixed parallel exports of the same chat.
+- Fixed exports recorded under another chat opened during the export.
+- Fixed duplicate files when a renamed chat is exported again.
+- Added the Saved notice to exports that finish in a background tab.
+- Added support for exports over 64 MB.
+
+**Claude Folders Helper 1.0.1**
+
+- Fixed Show in folder for the Chrome Web Store copy when the helper was installed first.
+
 ## 1.9.4
 
 **Exports**

@@ -79,7 +79,7 @@ function injectChatButton() {
   const inHeader = anchor.first ? ' in-header' : '';
 
   // Export until the state is read, then Show in folder or Export Update (content/cf-export-state.js).
-  // A state already read for this conversation is on the button before it is placed.
+  // An export in progress, or a state already read for this conversation, is on the button before it is placed.
   const exportBtn = cfMakeButton('claude-folders-btn claude-export-btn' + inHeader, CF_EXPORT_ICON, 'Export');
   exportBtn.setAttribute('data-cf-page-export', '');
   cfApplyKnownExportState(exportBtn, ref);

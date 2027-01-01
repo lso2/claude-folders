@@ -7,7 +7,7 @@
 // Depends on: background.js (listAccounts, listExports, indexExports, checkExports, readExportFile, helperStatus, revealExport),
 //             organizer/viewer.js, organizer/chat-view.js, organizer/chat-actions.js, organizer/run-start.js, organizer/accounts.js,
 //             organizer/content-index.js, organizer/content-search.js, lib/folder-access.js, lib/account-view-store.js,
-//             lib/chat-markdown.js, lib/export-state.js, lib/storage-keys.js, lib/page-dialog.js (cfPageNotice)
+//             lib/chat-markdown.js, lib/export-state.js, lib/storage-keys.js, lib/page-dialog.js (cfPageNotice), lib/long-text.js (cfReadExportText)
 // Notes: docs/notes/organizer/organizer-host.js.md
 
 // A chat of this login with no export file offers Download (cfHostMissingExport)
@@ -151,9 +151,7 @@ async function cfHostCheckExports(names, parts) {
 // The data folder is read through the background writer, the offscreen document
 async function cfHostReadExport(filename) {
   try {
-    const res = await chrome.runtime.sendMessage({ action: 'readExportFile', filename });
-    if (res && res.success) return res;
-    return { success: false, error: (res && res.error) || 'the background answered nothing' };
+    return await cfReadExportText(filename);
   } catch (e) {
     return { success: false, error: e.message };
   }

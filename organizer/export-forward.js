@@ -12,7 +12,7 @@ async function forwardExportView() {
   let chatId = (/^(cse_[A-Za-z0-9]+)_/.exec(file) || [])[1] || '';
   if (file && !chatId) {
     try {
-      const res = await chrome.runtime.sendMessage({ action: 'readExportFile', filename: file });
+      const res = await chrome.runtime.sendMessage({ action: 'readExportFile', filename: file, maxBytes: 16000 });
       const head = res && res.success ? String(res.content || '').slice(0, 4000) : '';
       chatId = (/^\*\*(?:Chat|Session) ID:\*\* *(\S+)/m.exec(head) || [])[1] || '';
       if (!chatId) console.log('[ORGANIZER] No chat id read from', file + ':', (res && res.error) || 'no id line');

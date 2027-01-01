@@ -3,7 +3,7 @@
 // Globals: CF_FOLDER_REFUSALS, cfIsFolderRefusal, cfFreeExportName, cfWriteExport, cfSaveExport, cfCheckWriteAccess, cfFolderAccessMessage,
 //          cfAccessProblemText, cfPromptFolderAccess, cfReportSave
 // Depends on: content/cf-notify.js, content/cf-export-records.js (markChatAsExported), content/cf-reveal.js (cfNotifySaved),
-//             background.js (saveExport, freeExportName, checkWriteAccess)
+//             lib/long-text.js (cfTextMessages), background.js (saveExport, saveExportInParts, freeExportName, checkWriteAccess)
 // Notes: docs/notes/content/cf-disk.js.md
 
 // The refusal codes of a folder check (lib/handle-storage.js cfAccessRefusal)
@@ -22,10 +22,15 @@ async function cfFreeExportName(chatId, builtName) {
   throw new Error(`the file name ${builtName} was not checked: ${(res && res.error) || 'the background answered nothing'}`);
 }
 
-// One write through the background writer, returning its { success, code, error } as given
+// One write through the background writer, returning its { success, code, error } as given. A long text goes in parts
+// (lib/long-text.js), and the answer to the last one is the write's.
 async function cfWriteExport(filename, content) {
   try {
-    const res = await chrome.runtime.sendMessage({ action: 'saveExport', filename, content });
+    let res = null;
+    for (const message of cfTextMessages(content)) {
+      res = await chrome.runtime.sendMessage({ action: message.part ? 'saveExportInParts' : 'saveExport', filename, ...message });
+      if (!res || !res.success) break;
+    }
     return res || { success: false, code: 'write', error: 'The writer returned no result' };
   } catch (e) {
     return { success: false, code: 'unreachable', error: e.message };

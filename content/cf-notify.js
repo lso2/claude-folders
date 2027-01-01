@@ -96,18 +96,25 @@ function cfNotifyLink(key, before, linkText, linkTitle, onLinkClick) {
   return note;
 }
 
-// Removes the notice after ms. The timer is paused while the pointer is over the notice, for its link and its ×.
+// Removes the notice after ms on view. An export can finish in a background tab minutes after its click, and the timer
+// is paused there until the tab is shown. It is paused too while the pointer is over the notice and its link.
 function cfNoticeTimeout(note, ms) {
   let timer = null;
   const start = () => {
     clearTimeout(timer);
+    if (document.visibilityState === 'hidden') return;
     timer = setTimeout(() => {
       note.classList.remove('show');
       setTimeout(() => note.remove(), 300);
     }, ms);
   };
+  const onVisibility = () => {
+    if (note.isConnected) start();
+    else document.removeEventListener('visibilitychange', onVisibility);
+  };
   note.addEventListener('pointerenter', () => clearTimeout(timer));
   note.addEventListener('pointerleave', start);
+  document.addEventListener('visibilitychange', onVisibility);
   start();
   return note;
 }

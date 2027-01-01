@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Claude Folders",
-  "version": "1.9.4",
+  "version": "1.9.5",
   "description": "Organize your Claude conversations into folders",
   "permissions": [
     "storage",
@@ -44,6 +44,7 @@
         "lib/account-view.js",
         "lib/account-view-store.js",
         "lib/export-state.js",
+        "lib/long-text.js",
         "lib/organize-prompt.js",
         "lib/organize-apply.js",
         "lib/organize-json.js",
@@ -83,6 +84,7 @@
         "content/cf-export-filing.js",
         "content/cf-export.js",
         "content/cf-export-state.js",
+        "content/cf-page-exports.js",
         "content/cf-run-state.js",
         "content/cf-export-check.js",
         "content/cf-export-run.js",

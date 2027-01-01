@@ -4,8 +4,8 @@
 // Globals: CF_EXPORT_PART_MAX, readChatExport, organizerExportHost, organizerExportActions
 // Depends on: lib/export-state.js (loadExportRecord), lib/chat-markdown.js (generateExportFilename, exportIdPrefix),
 //             lib/page-dialog.js (cfPageAlert), organizer/chat-actions.js (folderRefusalText), organizer/chat-view.js
-//             (reloadChatView), background.js (findExport, readExportFile, readExportPart, listExportParts, helperStatus,
-//             revealExport)
+//             (reloadChatView), lib/long-text.js (cfReadExportText), background.js (findExport, readExportPart,
+//             listExportParts, helperStatus, revealExport)
 // Notes: docs/notes/organizer/viewer.js.md
 
 // A file crosses the extension's 64 MiB message limit as base64, at 4/3 of its size
@@ -34,7 +34,7 @@ async function readChatExport(chatId, title) {
   }
   let res = null;
   try {
-    res = await chrome.runtime.sendMessage({ action: 'readExportFile', filename: found.filename });
+    res = await cfReadExportText(found.filename);
   } catch (e) {
     res = { success: false, error: e.message };
   }

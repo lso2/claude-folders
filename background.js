@@ -372,9 +372,11 @@ async function handleMessage(message, sender, sendResponse) {
         sendResponse({ success: true });
         break;
         
+      // A long text comes in parts under its own name. A background from before 1.9.5 refuses that one.
+      case 'saveExportInParts':
       case 'saveExport':
         sendResponse(await askFolderWorker(
-          { action: 'folderWriteExport', filename: message.filename, content: message.content },
+          { action: 'folderWriteExport', filename: message.filename, content: message.content, part: message.part },
           { success: false, code: 'write' }
         ));
         break;
@@ -496,7 +498,7 @@ async function handleMessage(message, sender, sendResponse) {
         break;
 
       case 'readExportFile':
-        sendResponse(await askFolderWorker({ action: 'folderReadExportFile', filename: message.filename, maxBytes: message.maxBytes }, { success: false }));
+        sendResponse(await askFolderWorker({ action: 'folderReadExportFile', filename: message.filename, maxBytes: message.maxBytes, from: message.from }, { success: false }));
         break;
 
       // The organizer's content search brings its index up to date one time slice at a time (lib/search-build.js)

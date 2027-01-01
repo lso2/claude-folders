@@ -270,7 +270,8 @@ Claude sorts your chat titles into categories and folders. The request is automa
 ![The organizer with the chosen button color applied](screens/organizer-color.png)
 
 ### Saved Files and Show in Folder
-- After a single export, the Saved notice closes after 6 seconds, or with its **×**. It stays open while the pointer is over it
+- During an export, the button shows the progress. The export continues while another chat is open in the same tab
+- After a single export, the Saved notice closes after 6 seconds, or with its **×**. It stays open while the pointer is over it, and in a background tab until the tab is opened
 - An exported chat, Cowork session or Claude Code session with messages newer than its export, or with an export that has no message timestamps, shows **Export Update**, which writes over the same file, and hovering over it explains this
 - Every sync exports the stored chats, Cowork sessions and Claude Code sessions missing from the data folder, and writes the outdated exports again over their files
 - An export file written in another browser, or with no record in this one, counts as current when it has message timestamps and was written after the chat's last activity

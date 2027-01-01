@@ -61,7 +61,7 @@ function exporter(initial = {}, state = {}) {
     saveExport: m => c.writeExportFileChecked(m.filename, m.content),
     releaseForeignChats: async m => { released.push(...m.ids); return { success: true, released: 0, ids: [], accounts: [] }; }
   };
-  c = load(['lib/storage-keys.js', 'lib/file-names.js', 'lib/chat-markdown.js', 'lib/export-state.js', 'lib/handle-storage.js', 'lib/export-files.js',
+  c = load(['lib/storage-keys.js', 'lib/file-names.js', 'lib/chat-markdown.js', 'lib/export-state.js', 'lib/long-text.js', 'lib/handle-storage.js', 'lib/export-files.js',
     'lib/folder-ops.js', 'content/cf-disk.js', 'content/cf-export-records.js', 'content/cf-export-check.js', 'content/cf-export-run.js'], {
     chrome: { storage: saved, runtime: { sendMessage: m => answers[m.action](m) } }, allChats: [], folders: [], cfOnExportRecorded() {},
     window: { chatExporter: { exportChatById: async (id, title) => {

@@ -82,7 +82,7 @@ test('only a 404 counts as deleted, and an incomplete chat list finds none', asy
 });
 test('the transcript with the chat\'s own id is sent', async () => {
   const files = { 'a.md': markdown(A), 'b.md': markdown(B) };
-  const c = load(['lib/chat-markdown.js', 'content/cf-cowork-import.js'], { chrome: { runtime: { sendMessage: async m => ({ success: true, content: files[m.filename] }) } } });
+  const c = load(['lib/chat-markdown.js', 'lib/long-text.js', 'content/cf-cowork-import.js'], { chrome: { runtime: { sendMessage: async m => ({ success: true, content: files[m.filename] }) } } });
   assert.equal((await c.cfReadOwnExport(['a.md', 'b.md'], B)).filename, 'b.md');
   await assert.rejects(c.cfReadOwnExport(['a.md'], B), /id of another chat/);
 });

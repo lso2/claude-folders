@@ -2,11 +2,12 @@
 // Builds the attachment and request of a Cowork session imported from another account, and waits for its task.
 // Globals: cfReadExportFile, cfReadOwnExport, cfCoworkImportSource, cfWaitForCoworkTurn
 // Depends on: lib/cowork-api.js (coworkTurnFinished), content/cf-composer.js (cfSleep), background.js (readExportFile),
-//             content/cf-import-files.js (cfImportFiles), content/cf-migrate-source.js (cfImportRequestText)
+//             lib/long-text.js (cfReadExportText), content/cf-import-files.js (cfImportFiles),
+//             content/cf-migrate-source.js (cfImportRequestText)
 // Notes: docs/notes/content/cf-cowork-import.js.md
 
 async function cfReadExportFile(filename, maxBytes) {
-  const res = await chrome.runtime.sendMessage({ action: 'readExportFile', filename, maxBytes });
+  const res = maxBytes ? await chrome.runtime.sendMessage({ action: 'readExportFile', filename, maxBytes }) : await cfReadExportText(filename);
   if (!res) throw new Error(`${filename} could not be read: the response from the background was empty`);
   if (!res.success) throw new Error(`${filename} could not be read: ${res.error || "the folder worker's failure had no message"}`);
   return res.content;

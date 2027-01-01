@@ -777,6 +777,7 @@ body:has(#claude-folders-sync-notification) .cf-folder-pane-list {
 .claude-export-btn:disabled {
   opacity: 0.7;
   cursor: not-allowed;
+  font-variant-numeric: tabular-nums;
 }
 
 /* Spin animation for loading */

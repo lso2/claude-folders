@@ -2,11 +2,11 @@
 // Decides whether the conversation open in this tab shows Export, Show in folder or Export Update.
 // Globals: CF_EXPORT_VIEWS, cfExportStateRead, cfReplyWasRunning, cfExportKey, cfCurrentTurn, cfReadTurn,
 //          cfFindExportOnDisk, cfExportStatus, cfExportFileStatus, cfExportUpdateTip, cfApplyExportState,
-//          cfApplyKnownExportState, cfRefreshPageExportButton, cfOnExportRecorded, cfWatchExportFreshness
+//          cfApplyKnownExportState, cfExportStatusAtClick, cfRefreshPageExportButton, cfOnExportRecorded, cfWatchExportFreshness
 // Depends on: lib/export-state.js (loadExportRecord, adoptExportRecords), lib/chat-markdown.js (EXPORT_FORMAT),
 //             lib/cowork-api.js (fetchCoworkNewestTurn), lib/chat-exporter.js,
 //             content/cf-routes.js, content/cf-chat.js (icons), content/cf-tooltip.js, content/cf-reveal.js
-//             (cfHelperReady), content/cf-export-check.js (CF_FILE_TIME_MARGIN_MS), content/cf-composer.js (CF_COMPOSER), inject.css (.cf-state-show)
+//             (cfHelperReady), content/cf-page-exports.js, content/cf-export-check.js (CF_FILE_TIME_MARGIN_MS), content/cf-composer.js (CF_COMPOSER), inject.css (.cf-state-show)
 // Notes: docs/notes/content/cf-export-state.js.md
 
 // Label, icon and look of the page's export button in each state. current is an export that is up to
@@ -63,7 +63,8 @@ async function cfExportStatus(ref) {
   return status;
 }
 
-// 'export', 'show' or 'update' from the files and the conversation. A file in another format than EXPORT_FORMAT is
+// 'export', 'show' or 'update' from the files and the conversation. noFile is true when chats/ was read and has no
+// export of it. A file in another format than EXPORT_FORMAT is
 // 'update' with reason 'format': the file's own format when it was read, else the recorded one. A record of that
 // file in EXPORT_FORMAT with a mark is up to date while the mark is the same. Otherwise the export is up to date
 // while no message is newer than its file, and a file with no record of its own here is recorded with its time.
@@ -72,7 +73,7 @@ async function cfExportFileStatus(ref) {
   // A record means the turn is needed unless the file is missing. It is read during the folder check.
   const turnRead = record ? cfReadTurn(ref) : null;
   const disk = await cfFindExportOnDisk(ref.id, record && record.filename);
-  if (disk.readable && !disk.filename) return { state: 'export' };
+  if (disk.readable && !disk.filename) return { state: 'export', noFile: true };
   if (!record && !disk.filename) return { state: 'export' };
   const filename = disk.filename || (record && record.filename) || null;
   // The file's own format when it was read, else the format recorded with its name. A record of a time alone has none.
@@ -113,10 +114,22 @@ function cfApplyExportState(btn, status) {
   cfSetTooltip(btn, status.state === 'update' ? cfExportUpdateTip(status) : '');
 }
 
-// A button placed again for the same conversation gets the state already read before it is on the page
+// A button placed again for the same conversation gets its export in progress, or the state already read, before it
+// is on the page
 function cfApplyKnownExportState(btn, ref) {
+  const label = cfPageExportLabel(ref);
+  if (label) {
+    cfDrawPageExport(btn, label);
+    return;
+  }
   const read = cfExportStateRead;
   if (read && read.status && read.key === cfExportKey(ref)) cfApplyExportState(btn, read.status);
+}
+
+// The conversation's state for a click on its button. A read in progress is waited for. null when none was read.
+async function cfExportStatusAtClick(ref) {
+  const read = cfExportStateRead;
+  return read && read.key === cfExportKey(ref) ? read.promise.catch(() => null) : null;
 }
 
 // fresh starts a new read. Without it, a placement of the button reuses the read for this

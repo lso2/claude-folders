@@ -1,10 +1,10 @@
 // content/cf-export.js
 // Exports the chat, shared chat or Cowork session open in this tab.
-// Globals: CF_EXPORT_RETRY_TEXT, CF_SPIN_ICON, cfSetButtonBusy, cfExportTarget, cfPageExportClick, handleExportCurrentChat,
-//          handleExportCoworkPage, cfShareProjectName, handleExportSharePage
+// Globals: CF_EXPORT_RETRY_TEXT, CF_SPIN_ICON, cfSetButtonBusy, cfExportTarget, cfPageExportClick, cfExportPage,
+//          cfShareProjectName, handleExportSharePage
 // Depends on: lib/chat-exporter.js, lib/share-snapshots.js, lib/chat-markdown.js,
 //             lib/cowork-export.js, content/cf-disk.js, content/cf-export-files.js, content/cf-export-filing.js, content/cf-notify.js, content/cf-reveal.js,
-//             content/cf-export-state.js
+//             content/cf-export-state.js, content/cf-page-exports.js, content/cf-routes.js (cfCurrentChatTitle)
 // Notes: docs/notes/content/cf-export.js.md
 
 // The notice of an export that did not finish. The reason goes to the console.
@@ -22,82 +22,72 @@ function cfSetButtonBusy(btn, label) {
   };
 }
 
-// Export Update writes over the file the conversation was exported to, whatever title the
-// conversation has now. A new export uses the name built from the current title.
-async function cfExportTarget(chatId, overwrite, builtName) {
-  if (!overwrite) return cfFreeExportName(chatId, builtName);
-  if (overwrite.filename) return overwrite.filename;
-  const found = await chrome.runtime.sendMessage({ action: 'findExport', chatId }).catch((e) => {
-    console.log('[EXPORT] Export file lookup failed:', e.message);
-    return null;
-  });
-  return (found && found.success && found.filename) || cfFreeExportName(chatId, builtName);
+// The file an export is written to: the one the conversation's state names, else the one found in chats/ by its id,
+// whatever title the conversation has now. Only a conversation with no file gets the name built from its title.
+async function cfExportTarget(chatId, status, builtName) {
+  if (status && status.filename) return status.filename;
+  if (!status || !status.noFile) {
+    const found = await chrome.runtime.sendMessage({ action: 'findExport', chatId }).catch((e) => {
+      console.log('[EXPORT] Export file lookup failed:', e.message);
+      return null;
+    });
+    if (found && found.success && found.filename) return found.filename;
+  }
+  return cfFreeExportName(chatId, builtName);
 }
 
 // The page's export button: Export, Show in folder or Export Update by its state. An up-to-date export
-// without the helper (state current) and Export Update write over the conversation's file. A recorded
-// export starts a new state read (cfOnExportRecorded), applied once the button is enabled again.
+// without the helper (state current) and Export Update write over the conversation's file. The tab can show another
+// conversation before the export is done, and everything after the click goes by ref. A recorded export starts a new
+// state read (cfOnExportRecorded), applied once the export has ended.
 async function cfPageExportClick(btn, ref) {
-  const state = btn.dataset.cfState || 'export';
+  const state = btn.dataset.cfState || null;
   if (state === 'show') {
     await cfRevealExport(ref.id, btn.dataset.cfFilename || null);
     return;
   }
-  const overwrite = state === 'update' || state === 'current' ? { filename: btn.dataset.cfFilename || null } : null;
-  if (ref.kind === 'cowork') await handleExportCoworkPage(btn, ref.id, overwrite);
-  else await handleExportCurrentChat(btn, overwrite);
+  if (!cfBeginPageExport(ref)) return;
+  const title = cfCurrentChatTitle();
+  let exported = null;
+  try {
+    const status = await cfExportStatusAtClick(ref);
+    // A click made before the state was read exports nothing when the file on disk is current. The button shows it next.
+    if (state || !status || status.state !== 'show') exported = await cfExportPage(ref, title, status);
+  } finally {
+    cfEndPageExport(ref);
+  }
   await cfRefreshPageExportButton();
+  if (exported) await cfFileExportedChat(ref, exported.markdown, exported.sourceUpdatedAt);
 }
 
-async function handleExportCurrentChat(btn, overwrite) {
+// Exports the chat or Cowork session of ref: { markdown, sourceUpdatedAt } once its file is saved, else null.
+// title names a chat with no name of its own. A Cowork session's own title is read for its export, and the Cowork
+// endpoints are asked for the active organization, the one the page belongs to.
+async function cfExportPage(ref, title, status) {
   if (!window.chatExporter) {
     console.log('[EXPORT] window.chatExporter is not on this page');
     showNotification('Export isn\'t ready on this page yet. Reload the page and try again.', true);
-    return;
+    return null;
   }
-  const restore = cfSetButtonBusy(btn, 'Exporting...');
   try {
-    const result = await window.chatExporter.exportCurrentChat();
+    const result = ref.kind === 'cowork'
+      ? await exportCoworkSession(ref.id, null, await window.chatExporter.getActiveOrganizationId())
+      : await window.chatExporter.exportPageChat(ref.id, title);
     if (!result.success) {
-      console.log('[EXPORT] Chat not exported:', result.error);
+      console.log('[EXPORT]', ref.id, 'not exported:', result.error);
       showNotification(CF_EXPORT_RETRY_TEXT, true);
-      return;
+      return null;
     }
-    const filename = await cfExportTarget(currentChatId, overwrite, result.filename);
-    const out = await cfSaveExportFiles(filename, result.markdown, result.files);
-    const saved = await cfSaveExport(filename, out.markdown, currentChatId, result.mark, out.format, result.sourceUpdatedAt);
+    const filename = await cfExportTarget(ref.id, status, result.filename);
+    const out = await cfSaveExportFiles(filename, result.markdown, result.files,
+      (number, total) => cfPageExportProgress(ref, number - 1, total));
+    const saved = await cfSaveExport(filename, out.markdown, ref.id, result.mark, out.format, result.sourceUpdatedAt);
     cfReportSave(saved);
-    if (saved.saved) await cfFileExportedChat(currentChatId, out.markdown, result.sourceUpdatedAt);
+    return saved.saved ? { markdown: out.markdown, sourceUpdatedAt: result.sourceUpdatedAt } : null;
   } catch (e) {
-    console.log('[EXPORT] Chat not exported:', e.message);
+    console.log('[EXPORT]', ref.id, 'not exported:', e.message);
     showNotification(CF_EXPORT_RETRY_TEXT, true);
-  } finally {
-    restore();
-  }
-}
-
-// The page belongs to the active organization, and the Cowork endpoints are asked for that one.
-// With no title passed, the session's own title is read for the export.
-async function handleExportCoworkPage(btn, sessionId, overwrite) {
-  const restore = cfSetButtonBusy(btn, 'Exporting...');
-  try {
-    const orgId = await window.chatExporter.getActiveOrganizationId();
-    const result = await exportCoworkSession(sessionId, null, orgId);
-    if (!result.success) {
-      console.log('[EXPORT] Session not exported:', result.error);
-      showNotification(CF_EXPORT_RETRY_TEXT, true);
-      return;
-    }
-    const filename = await cfExportTarget(sessionId, overwrite, result.filename);
-    const out = await cfSaveExportFiles(filename, result.markdown, result.files);
-    const saved = await cfSaveExport(filename, out.markdown, sessionId, result.mark, out.format, result.sourceUpdatedAt);
-    cfReportSave(saved);
-    if (saved.saved) await cfFileExportedChat(sessionId, out.markdown, result.sourceUpdatedAt);
-  } catch (e) {
-    console.log('[EXPORT] Session not exported:', e.message);
-    showNotification(CF_EXPORT_RETRY_TEXT, true);
-  } finally {
-    restore();
+    return null;
   }
 }
 
